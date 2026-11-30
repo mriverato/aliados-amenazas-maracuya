@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reporte fitosanitario · {{ muestra }}</title>
+<style>
+  :root {
+    --verde: #24473D; --verde2: #2F6B4F; --salvia: #C2D5BC; --crema: #F6F4EE;
+    --rojo: #B3261E; --rojo-suave: #FBE9E7; --amarillo: #E9B82E; --texto: #1F2421;
+    --gris: #5E6560; --borde: #DCD8CC; --morado: #7A3E9D;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ECEAE4; color: var(--texto);
+         font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; line-height: 1.5; }
+  .hoja { max-width: 880px; margin: 24px auto; background: #fff;
+          box-shadow: 0 6px 24px rgba(0,0,0,.08); border-radius: 14px; overflow: hidden; }
+  .encabezado { background: var(--verde); color: #fff; padding: 28px 40px;
+                display: flex; justify-content: space-between; gap: 24px; align-items: flex-end; }
+  .encabezado .etiqueta { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--salvia); }
+  .encabezado h1 { margin: 4px 0; font-size: 28px; line-height: 1.15; }
+  .encabezado .sub { color: #DDE6D8; font-size: 14px; }
+  .encabezado .muestra { text-align: right; }
+  .encabezado .muestra b { display: block; font-size: 22px; }
+  .cuerpo { padding: 28px 40px 36px; }
+  h2 { font-size: 15px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--verde2);
+       margin: 30px 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--salvia); }
+  .datos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 24px; }
+  .datos div span { display: block; font-size: 12px; color: var(--gris); }
+  .datos div b { font-size: 15px; }
+  .semaforo { display: flex; gap: 26px; align-items: center; border: 1px solid var(--borde);
+              border-radius: 14px; padding: 22px 26px; margin-top: 22px; }
+  .luces { background: #1F2421; border-radius: 30px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .luz { width: 34px; height: 34px; border-radius: 50%; background: #3D433F; }
+  .semaforo .nivel { font-size: 34px; font-weight: 800; line-height: 1; }
+  .semaforo .mini { font-size: 13px; color: var(--gris); margin-top: 6px; }
+  .cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
+  .cifra { background: var(--crema); border-radius: 12px; padding: 14px 16px; }
+  .cifra b { display: block; font-size: 26px; }
+  .cifra span { font-size: 13px; color: var(--gris); }
+  .barra { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
+  .barra .nombre { width: 150px; font-style: italic; font-weight: 600; font-size: 14px; }
+  .barra .pista { flex: 1; height: 14px; background: #EFECE4; border-radius: 7px; overflow: hidden; }
+  .barra .relleno { height: 14px; border-radius: 7px; }
+  .barra .pct { width: 58px; text-align: right; font-weight: 700; font-size: 14px; }
+  .barra .tipo { width: 80px; font-size: 12px; color: var(--gris); }
+  .nota { font-size: 13px; color: var(--gris); background: var(--crema); border-radius: 10px;
+          padding: 10px 14px; margin-top: 12px; }
+  .tarjeta { border-radius: 12px; padding: 16px 18px; margin: 12px 0; }
+  .tarjeta.amenaza { background: var(--rojo-suave); border-left: 6px solid var(--rojo); }
+  .tarjeta.aliado { background: #EEF3EB; border-left: 6px solid var(--verde2); }
+  .tarjeta.inocuidad { background: #F3EAF7; border-left: 6px solid var(--morado); }
+  .tarjeta .titulo { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .tarjeta .titulo b { font-size: 17px; }
+  .tarjeta .titulo i { font-weight: 700; }
+  .tarjeta p { margin: 6px 0 0; font-size: 14px; }
+  .sello { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 700; color: #fff;
+           background: var(--rojo); border-radius: 20px; padding: 3px 10px; }
+  .triangulo { display: flex; gap: 8px; align-items: stretch; }
+  .triangulo .caja { flex: 1; border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  .triangulo .caja span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--gris); font-weight: 700; }
+  .triangulo .signo { align-self: center; font-size: 22px; font-weight: 800; color: var(--gris); }
+  .triangulo .caja.final { background: var(--rojo-suave); border-color: #E3B2AD; }
+  .plan { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .plan div { background: #EEF3EB; border-radius: 12px; padding: 14px 16px; font-size: 14px; }
+  .plan div.quimico { background: var(--crema); }
+  .plan h3 { margin: 0 0 6px; font-size: 16px; color: var(--verde); }
+  .plan small { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--gris); font-weight: 700; }
+  .plan ul { margin: 6px 0 0; padding-left: 18px; }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .dos > div { border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; background: #F3F1EA; padding: 7px 9px; border-bottom: 1px solid #C9C4B6; }
+  td { padding: 7px 9px; border-bottom: 1px solid var(--borde); }
+  .pie { font-size: 12px; color: var(--gris); border-top: 1px solid var(--borde); margin-top: 28px; padding-top: 12px; }
+  @media (max-width: 640px) {
+    .datos, .cifras, .plan, .dos { grid-template-columns: 1fr; }
+    .triangulo { flex-direction: column; }
+    .encabezado { flex-direction: column; align-items: flex-start; }
+    .encabezado .muestra { text-align: left; }
+  }
+  @media print {
+    body { background: #fff; }
+    .hoja { box-shadow: none; margin: 0; max-width: none; border-radius: 0; }
+    .salto { page-break-before: always; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<div class="hoja">
+
+  <div class="encabezado">
+    <div>
+      <div class="etiqueta">Reporte de diagnóstico fitosanitario</div>
+      <h1>Aliados y amenazas del maracuyá</h1>
+      <div class="sub">Análisis de microorganismos por secuenciación ({{ marcador }}: {% if marcador == "ITS" %}hongos{% else %}bacterias{% endif %})</div>
+    </div>
+    <div class="muestra">
+      <span class="etiqueta">Muestra</span>
+      <b>{{ muestra }}</b>
+      <span class="sub">Reporte del {{ fecha_reporte }}</span>
+    </div>
+  </div>
+
+  <div class="cuerpo">
+
+    <div class="datos">
+      <div><span>Laboratorio</span><b>{{ datos.laboratorio }}</b></div>
+      <div><span>Finca y lote</span><b>{{ datos.finca }} · {{ datos.lote }}</b></div>
+      <div><span>País</span><b>{{ datos.pais }}</b></div>
+      <div><span>Variedad</span><b>{{ datos.variedad }}</b></div>
+      <div><span>Tipo de muestra</span><b>{{ datos.tejido }}</b></div>
+      <div><span>Estado de las plantas</span><b>{{ datos.estado }}</b></div>
+    </div>
+
+    <!-- 1. Resumen -->
+    <div class="semaforo">
+      <div class="luces" aria-label="Semáforo de riesgo: {{ semaforo.nivel }}">
+        <div class="luz" {% if semaforo.nivel == "ALTO" %}style="background:#E5483D"{% endif %}></div>
+        <div class="luz" {% if semaforo.nivel == "MODERADO" %}style="background:#E9B82E"{% endif %}></div>
+        <div class="luz" {% if semaforo.nivel == "BAJO" %}style="background:#4E9A6F"{% endif %}></div>
+      </div>
+      <div>
+        <div class="mini" style="margin:0 0 4px">NIVEL DE RIESGO</div>
+        <div class="nivel" style="color: {{ semaforo.color }}">{{ semaforo.nivel }}</div>
+        <p style="margin:8px 0 0">{{ semaforo.mensaje }}</p>
+      </div>
+    </div>
+
+    <div class="cifras">
+      <div class="cifra"><b style="color:var(--rojo)">{{ "%.1f"|format(semaforo.amenazas) }} %</b><span>de la muestra son amenazas ({{ amenazas|length }} {{ "tipo" if amenazas|length == 1 else "tipos" }})</span></div>
+      <div class="cifra"><b style="color:var(--verde2)">{{ "%.1f"|format(semaforo.aliados) }} %</b><span>de la muestra son aliados ({{ aliados|length }} {{ "tipo" if aliados|length == 1 else "tipos" }})</span></div>
+      <div class="cifra"><b>{{ n_generos }}</b><span>microorganismos del catálogo identificados</span></div>
+    </div>
+
+    <!-- 2. Composición -->
+    <h2>¿Qué encontramos en la muestra?</h2>
+    {% for b in barras %}
+    <div class="barra">
+      <div class="nombre">{{ b.genero }}</div>
+      <div class="pista"><div class="relleno" style="width: {{ b.ancho }}%; background: {{ b.color }}"></div></div>
+      <div class="pct">{{ "%.1f"|format(b.pct) }} %</div>
+      <div class="tipo">{{ b.tipo }}</div>
+    </div>
+    {% endfor %}
+    <div class="nota">El {{ otros_pct }} % restante de la muestra corresponde a otros microorganismos que no están en
+      nuestro catálogo de aliados y amenazas del maracuyá. No significa que haya un problema: el análisis se
+      concentra en los organismos que importan para el manejo del cultivo.</div>
+
+    <!-- 3. Amenazas -->
+    <h2>Amenazas detectadas</h2>
+    {% for a in amenazas %}
+    <div class="tarjeta amenaza">
+      <div class="titulo"><b><i>{{ a.genero }}</i> · {{ a.problema }}</b><span>{{ "%.1f"|format(a.abundancia_relativa) }} %</span></div>
+      <p><b>Qué hace:</b> {{ a.que_hace }}</p>
+      <p><b>Qué revisar en el campo:</b> {{ a.sintomas }}</p>
+      {% if a.regulado_en %}<span class="sello">Este grupo incluye especies en cuarentena ({{ a.regulado_en }})</span>{% endif %}
+    </div>
+    {% else %}
+    <p>No se detectaron microorganismos que causen enfermedades en el maracuyá.</p>
+    {% endfor %}
+
+    {% if inocuidad %}
+    <h2>Alertas para la inocuidad de la fruta</h2>
+    {% for a in inocuidad %}
+    <div class="tarjeta inocuidad">
+      <div class="titulo"><b><i>{{ a.genero }}</i></b><span>{{ "%.1f"|format(a.abundancia_relativa) }} %</span></div>
+      <p>{{ a.que_hace }}</p>
+      <p><b>Qué hacer:</b> {{ a.manejo_cultural }}</p>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- 4. Aliados -->
+    <h2>Aliados presentes</h2>
+    {% for a in aliados %}
+    <div class="tarjeta aliado">
+      <div class="titulo"><b><i>{{ a.genero }}</i> · {{ a.problema|replace("Aliado: ", "") }}</b><span>{{ "%.1f"|format(a.abundancia_relativa) }} %</span></div>
+      <p>{{ a.que_hace }}</p>
+      <p><b>Cómo favorecerlo:</b> {{ a.manejo_cultural }}</p>
+    </div>
+    {% else %}
+    <p>No se detectaron microorganismos aliados del catálogo.</p>
+    {% endfor %}
+
+    <!-- 5. Triángulo -->
+    <h2 class="salto">¿Por qué aparece una enfermedad?</h2>
+    <p style="font-size:14px;margin-top:0">Una enfermedad solo se presenta cuando coinciden tres cosas. Si se cambia una de ellas, se puede evitar.</p>
+    <div class="triangulo">
+      <div class="caja"><span>La planta</span>{{ datos.variedad }}</div>
+      <div class="signo">+</div>
+      <div class="caja"><span>El microorganismo</span>{% if principal %}<i>{{ principal.genero }}</i> ({{ "%.1f"|format(principal.abundancia_relativa) }} %){% else %}Sin amenazas importantes{% endif %}</div>
+      <div class="signo">+</div>
+      <div class="caja"><span>El ambiente</span>{{ datos.condiciones }}</div>
+      <div class="signo">=</div>
+      <div class="caja final"><span>Riesgo</span>{% if principal %}{{ principal.problema }}{% else %}Bajo{% endif %}</div>
+    </div>
+
+    <!-- 6. Plan de manejo -->
+    <h2>Qué hacer: plan de manejo</h2>
+    <div class="plan">
+      <div>
+        <small>1 · Primero</small><h3>Prácticas en la finca</h3>
+        <ul>{% for t in culturales %}<li>{{ t }}</li>{% else %}<li>Mantenga las buenas prácticas actuales.</li>{% endfor %}</ul>
+      </div>
+      <div>
+        <small>2 · Después</small><h3>Control biológico</h3>
+        <ul>{% for t in biologicos %}<li>{{ t }}</li>{% else %}<li>No se requiere por ahora.</li>{% endfor %}</ul>
+      </div>
+      <div class="quimico">
+        <small>3 · Último recurso</small><h3>Control químico</h3>
+        <ul><li>Consulte a su asistente técnico antes de aplicar cualquier producto.</li>
+            <li>Use solo productos registrados ante la autoridad agrícola de su país.</li></ul>
+      </div>
+    </div>
+
+    <div class="dos" style="margin-top:16px">
+      <div><b>Seguimiento</b><br>Repita el análisis en unos meses, o después de aplicar el manejo, y compare
+        la cantidad de amenazas frente a la de aliados. Si las amenazas bajan y los aliados suben, el manejo está funcionando.</div>
+      <div><b>Importante</b><br>Este análisis detecta el ADN de los microorganismos, no confirma la enfermedad.
+        Antes de tomar decisiones importantes, revise los síntomas en el campo y consulte a su asistente técnico.</div>
+    </div>
+
+    <!-- 7. Detalles técnicos -->
+    <h2>Detalles técnicos (para el laboratorio)</h2>
+    <div class="dos">
+      <div>
+        <b>Lecturas</b><br>
+        {% if resumen %}Totales: {{ resumen.lecturas_totales }} · Tras la limpieza: {{ resumen.lecturas_limpias }}<br>{% endif %}
+        Analizadas con BLAST: {{ total_analizadas }}<br>
+        Marcador: {{ marcador }} · Fecha de muestreo: {{ datos.fecha }}
+      </div>
+      <div>
+        <b>Método</b><br>
+        Base de referencia propia con secuencias de UNITE 10.2 (ITS) y SILVA 144 (16S), filtrada a los géneros del catálogo.
+        Umbrales: identidad ≥ 97 %, cobertura ≥ 80 %, E-value ≤ 1e-10. Cuarentena: listas de las organizaciones regionales (EPPO Global Database).
+      </div>
+    </div>
+    <table style="margin-top:12px">
+      <tr><th>Género</th><th>Lecturas</th><th>%</th><th>Puede provenir de</th></tr>
+      {% for f in tabla_completa %}
+      <tr><td><i>{{ f.genero }}</i></td><td>{{ f.n_lecturas }}</td><td>{{ "%.2f"|format(f.abundancia_relativa) }}</td><td>{{ f.origen }}</td></tr>
+      {% endfor %}
+    </table>
+
+    <h2>Alcance y limitaciones</h2>
+    <ul style="font-size:13px; padding-left:18px; margin:0">
+      <li>La identificación es a nivel de género: no distingue especies ni cepas que causan enfermedad de las que no.</li>
+      <li>Que un género incluya especies en cuarentena no significa que la especie detectada lo esté; se debe confirmar en laboratorio.</li>
+      <li>Con los marcadores 16S e ITS no se detectan virus ni nematodos.</li>
+      <li>Un microorganismo fuera del catálogo no debe considerarse automáticamente inocuo.</li>
+      <li>Los umbrales del semáforo son iniciales y deben ajustarse con más muestras y asesoría agronómica.</li>
+    </ul>
+
+    <div class="pie">Generado por <b>Aliados y amenazas del maracuyá</b> · Fundamentos de Programación para Ciencias Biológicas ·
+      Universidad Nacional de Colombia. Las recomendaciones son generales y deben validarse con un asistente técnico.</div>
+  </div>
+</div>
+</body>
+</html>

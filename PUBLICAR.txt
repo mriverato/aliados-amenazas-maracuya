@@ -1,0 +1,11 @@
+ARCHIVOS PARA PUBLICAR LA PÁGINA EN INTERNET
+
+Copie dentro de Proyecto_maracuya (reemplazando app.py):
+  app.py            versión que construye la base de BLAST en el servidor
+  requirements.txt  paquetes de Python que instalará el servidor
+  packages.txt      programas de Linux que instalará el servidor (BLAST)
+  .gitignore        archivos pesados que NO se suben a GitHub
+  comprimir_base.py comprime la base conjunta para poder subirla
+
+Luego, en la Terminal de PyCharm (desde Proyecto_maracuya):
+  python comprimir_base.py

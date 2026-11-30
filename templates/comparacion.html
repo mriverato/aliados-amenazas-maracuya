@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comparación de muestras · Aliados y amenazas del maracuyá</title>
+<style>
+  :root { --verde: #24473D; --verde2: #2F6B4F; --salvia: #C2D5BC; --crema: #F6F4EE;
+          --texto: #1F2421; --gris: #5E6560; --borde: #DCD8CC; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ECEAE4; color: var(--texto);
+         font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; line-height: 1.5; }
+  .hoja { max-width: 920px; margin: 24px auto; background: #fff; border-radius: 14px;
+          overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.08); }
+  .encabezado { background: var(--verde); color: #fff; padding: 28px 40px; }
+  .encabezado .etiqueta { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--salvia); }
+  .encabezado h1 { margin: 4px 0; font-size: 28px; }
+  .encabezado p { margin: 0; color: #DDE6D8; }
+  .cuerpo { padding: 28px 40px 36px; }
+  h2 { font-size: 15px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--verde2);
+       margin: 30px 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--salvia); }
+  .tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .tarjeta { border: 1px solid var(--borde); border-radius: 14px; padding: 16px 18px; }
+  .tarjeta .muestra { font-size: 13px; color: var(--gris); }
+  .tarjeta .variedad { font-size: 18px; font-weight: 700; }
+  .tarjeta .nivel { display: inline-block; margin: 8px 0; padding: 3px 12px; border-radius: 20px;
+                    color: #fff; font-weight: 700; font-size: 13px; }
+  .tarjeta .cifras { display: flex; gap: 16px; font-size: 14px; }
+  .tarjeta .cifras b { display: block; font-size: 20px; }
+  .interpretacion { background: #EEF3EB; border-left: 6px solid var(--verde2); border-radius: 12px;
+                    padding: 14px 18px; margin-top: 16px; }
+  .interpretacion p { margin: 4px 0; }
+  .grafico { text-align: center; }
+  .grafico img { max-width: 100%; }
+  .explica { font-size: 14px; color: var(--gris); margin: 4px 0 10px; }
+  .nota { font-size: 13px; color: var(--gris); background: var(--crema); border-radius: 10px; padding: 10px 14px; }
+  .pie { font-size: 12px; color: var(--gris); border-top: 1px solid var(--borde); margin-top: 28px; padding-top: 12px; }
+  @media print { body { background: #fff; } .hoja { box-shadow: none; margin: 0; }
+                 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style>
+</head>
+<body>
+<div class="hoja">
+  <div class="encabezado">
+    <div class="etiqueta">Informe comparativo</div>
+    <h1>Aliados y amenazas del maracuyá</h1>
+    <p>Comparación de {{ resumen|length }} muestras · {{ fecha }}</p>
+  </div>
+  <div class="cuerpo">
+
+    <h2>Resumen de cada muestra</h2>
+    <div class="tarjetas">
+      {% for r in resumen %}
+      <div class="tarjeta">
+        <div class="muestra">{{ r.muestra }}</div>
+        <div class="variedad">{{ r.variedad }}</div>
+        <span class="nivel" style="background: {{ r.color }}">Riesgo {{ r.nivel }}</span>
+        <div class="cifras">
+          <div><b style="color:#2F6B4F">{{ "%.1f"|format(r.aliados) }} %</b>aliados</div>
+          <div><b style="color:#B3261E">{{ "%.1f"|format(r.amenazas) }} %</b>amenazas</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% if frases %}
+    <div class="interpretacion">
+      <b>¿Qué nos dice la comparación?</b>
+      {% for f in frases %}<p>{{ f }}</p>{% endfor %}
+    </div>
+    {% endif %}
+
+    <h2>El hallazgo clave: aliado frente a amenaza</h2>
+    <p class="explica"><i>Trichoderma</i> es un hongo aliado que ataca a <i>Fusarium</i>, el hongo que causa
+      la marchitez del maracuyá. Comparar los dos muestra qué suelo está mejor protegido.</p>
+    <div class="grafico"><img src="data:image/png;base64,{{ img_clave }}" alt="Trichoderma frente a Fusarium en cada muestra"></div>
+
+    <h2>¿Cómo se reparte cada muestra?</h2>
+    <p class="explica">Cada barra es una muestra completa (100 %). El gris claro son microorganismos que no
+      están en el catálogo de aliados y amenazas del maracuyá.</p>
+    <div class="grafico"><img src="data:image/png;base64,{{ img_balance }}" alt="Composición de cada muestra por tipo de microorganismo"></div>
+
+    <h2>Microorganismos del catálogo en cada muestra</h2>
+    <p class="explica">El color del nombre indica el tipo: verde aliado, rojo amenaza, amarillo mixto, gris neutro.</p>
+    <div class="grafico"><img src="data:image/png;base64,{{ img_generos }}" alt="Abundancia de cada género en cada muestra"></div>
+
+    <h2>Para tener en cuenta</h2>
+    <div class="nota">
+      La comparación usa una muestra por grupo. Para conclusiones más firmes, se deben analizar varias réplicas
+      de cada variedad. La identificación es a nivel de género, y un microorganismo fuera del catálogo no debe
+      considerarse automáticamente inocuo.
+    </div>
+
+    <div class="pie">Generado por <b>Aliados y amenazas del maracuyá</b> · Fundamentos de Programación para
+      Ciencias Biológicas · Universidad Nacional de Colombia.</div>
+  </div>
+</div>
+</body>
+</html>

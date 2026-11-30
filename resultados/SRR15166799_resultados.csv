@@ -1,0 +1,9 @@
+muestra,marcador,genero,n_lecturas,abundancia_relativa,origen,incluye_cuarentenarios
+SRR15166799,ITS,Trichoderma,381,19.05,Rizosfera,False
+SRR15166799,ITS,Fusarium,50,2.5,"Rizosfera, Patógeno de pasifloras, Patógeno de alimentos, Transferencia horizontal de genes",True
+SRR15166799,ITS,Neocosmospora,18,0.9,Patógeno de amplio rango de hospederos,False
+SRR15166799,ITS,Penicillium,14,0.7,"Rizosfera, Patógeno de alimentos",False
+SRR15166799,ITS,Mortierella,14,0.7,Rizosfera,False
+SRR15166799,ITS,Cladosporium,1,0.05,"Rizosfera, Patógeno de pasifloras",True
+SRR15166799,ITS,Talaromyces,1,0.05,Rizosfera,False
+SRR15166799,ITS,Sin clasificar,1521,76.05,,False

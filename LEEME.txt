@@ -1,0 +1,21 @@
+REPORTE, COMPARACIÓN Y PÁGINA WEB · Aliados y amenazas del maracuyá
+
+Copie estos archivos dentro de Proyecto_maracuya, respetando las carpetas:
+  app.py                          -> Proyecto_maracuya/app.py
+  reporte.py                      -> Proyecto_maracuya/reporte.py
+  ficha_maracuya.py               -> Proyecto_maracuya/ficha_maracuya.py
+  datos_muestras.csv              -> Proyecto_maracuya/datos_muestras.csv
+  templates/reporte.html          -> Proyecto_maracuya/templates/reporte.html
+  templates/comparacion.html      -> Proyecto_maracuya/templates/comparacion.html
+  referencias/fichas_generos.csv  -> Proyecto_maracuya/referencias/fichas_generos.csv
+  .streamlit/config.toml          -> Proyecto_maracuya/.streamlit/config.toml
+
+Instalar (Terminal de PyCharm):
+  pip install streamlit jinja2 matplotlib
+
+Generar las fichas y la comparación desde la Terminal:
+  python ficha_maracuya.py
+  (los resultados quedan en la carpeta "reportes")
+
+Abrir la página web:
+  streamlit run app.py

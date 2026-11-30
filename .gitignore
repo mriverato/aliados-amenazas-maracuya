@@ -1,0 +1,14 @@
+# Archivos pesados o temporales que NO se suben a GitHub
+referencias/crudas/
+referencias/blastdb/
+referencias/procesadas/base_conjunta.fasta
+referencias/procesadas/tabla_referencia.csv
+referencias/eppo/
+muestras/
+resultados/temporales/
+resultados/prueba.fasta
+reportes/
+__pycache__/
+.idea/
+.venv/
+*.tgz
