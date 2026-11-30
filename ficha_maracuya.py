@@ -1,6 +1,6 @@
 """
 ficha_maracuya.py
-Proyecto: Aliados y amenazas del maracuyá
+Proyecto: BioPassiflora (BioPa)
 
 Versión mejorada del script de análisis de resultados (primera versión:
 analisis_hongos_maracuya.py). Ahora:
@@ -34,6 +34,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from jinja2 import Environment, FileSystemLoader
 
+import marca
+
 from reporte import (COLORES, FILAS_OTROS, NOMBRES_TIPO, calcular_semaforo,
                      cargar_fichas, generar_reporte, guardar_reporte)
 
@@ -41,8 +43,8 @@ CARPETA_RESULTADOS = Path("resultados")
 CARPETA_REPORTES = Path("reportes")
 RUTA_FICHAS = "referencias/fichas_generos.csv"
 ORDEN_TIPOS = ["aliado", "amenaza", "inocuidad", "mixto", "neutro", "otros"]
-COLOR_OTROS = "#D9D5CB"
-COLORES_MUESTRAS = ["#E9B82E", "#7A3E9D", "#2F6B4F", "#B3261E", "#4A7FB5", "#8A6100"]
+COLOR_OTROS = "#D9D6CC"
+COLORES_MUESTRAS = ["#F2B91F", "#6E4A9E", "#3F8F5A", "#B5382B", "#4A7FB5", "#8A6100"]
 
 
 # ------------------------------------------------------------
@@ -254,8 +256,9 @@ def generar_comparacion(tablas, nombres, datos, carpeta_plantillas="templates"):
                         "nivel": semaforo["nivel"], "color": semaforo["color"],
                         "aliados": b["aliado"], "amenazas": b["amenaza"],
                         "otros": b["otros"]})
-    plantilla = Environment(loader=FileSystemLoader(carpeta_plantillas),
-                            autoescape=True).get_template("comparacion.html")
+    entorno = Environment(loader=FileSystemLoader(carpeta_plantillas), autoescape=True)
+    entorno.globals.update(marca=marca)
+    plantilla = entorno.get_template("comparacion.html")
     return plantilla.render(
         fecha=date.today().strftime("%d/%m/%Y"), resumen=resumen,
         frases=interpretar(tablas, etiquetas_cortas),

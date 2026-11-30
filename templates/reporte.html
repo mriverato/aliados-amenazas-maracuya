@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reporte fitosanitario · {{ muestra }}</title>
+<title>{{ marca.MARCA }} · Reporte {{ muestra }}</title>
 <style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap');
   :root {
-    --verde: #24473D; --verde2: #2F6B4F; --salvia: #C2D5BC; --crema: #F6F4EE;
-    --rojo: #B3261E; --rojo-suave: #FBE9E7; --amarillo: #E9B82E; --texto: #1F2421;
-    --gris: #5E6560; --borde: #DCD8CC; --morado: #7A3E9D;
+    --verde: {{ marca.COLOR.bosque }}; --verde2: {{ marca.COLOR.botanico }}; --salvia: #CFDDC8; --crema: {{ marca.COLOR.salvia_2 }};
+    --rojo: {{ marca.TIPOS.amenaza }}; --rojo-suave: #FBEAE7; --amarillo: {{ marca.COLOR.maracuya }}; --texto: {{ marca.COLOR.carbon }};
+    --gris: {{ marca.COLOR.gris }}; --borde: {{ marca.COLOR.borde }}; --morado: {{ marca.TIPOS.inocuidad }};
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: #ECEAE4; color: var(--texto);
-         font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; line-height: 1.5; }
+         font-family: "IBM Plex Sans", "Segoe UI", Arial, sans-serif; line-height: 1.5; }
   .hoja { max-width: 880px; margin: 24px auto; background: #fff;
           box-shadow: 0 6px 24px rgba(0,0,0,.08); border-radius: 14px; overflow: hidden; }
   .encabezado { background: var(--verde); color: #fff; padding: 28px 40px;
@@ -21,7 +22,11 @@
   .encabezado h1 { margin: 4px 0; font-size: 28px; line-height: 1.15; }
   .encabezado .sub { color: #DDE6D8; font-size: 14px; }
   .encabezado .muestra { text-align: right; }
-  .encabezado .muestra b { display: block; font-size: 22px; }
+  .encabezado .muestra b { display: block; font-size: 22px; font-family: "IBM Plex Mono", monospace; }
+  .marca { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .marca b { font-size: 20px; letter-spacing: .5px; } .marca b span { color: var(--amarillo); }
+  .marca small { display: block; font-size: 12px; color: #C9D8C4; }
+  .barra .pct, .cifra b, td { font-variant-numeric: tabular-nums; }
   .cuerpo { padding: 28px 40px 36px; }
   h2 { font-size: 15px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--verde2);
        margin: 30px 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--salvia); }
@@ -99,8 +104,9 @@
 
   <div class="encabezado">
     <div>
+      <div class="marca">{{ marca.logo(40)|safe }}<div><b>Bio<span>Pa</span></b><small>{{ marca.NOMBRE }} · {{ marca.LEMA }}</small></div></div>
       <div class="etiqueta">Reporte de diagnóstico fitosanitario</div>
-      <h1>Aliados y amenazas del maracuyá</h1>
+      <h1>Microbioma de la muestra: aliados y amenazas</h1>
       <div class="sub">Análisis de microorganismos por secuenciación ({{ marcador }}: {% if marcador == "ITS" %}hongos{% else %}bacterias{% endif %})</div>
     </div>
     <div class="muestra">
@@ -260,8 +266,7 @@
       <li>Los umbrales del semáforo son iniciales y deben ajustarse con más muestras y asesoría agronómica.</li>
     </ul>
 
-    <div class="pie">Generado por <b>Aliados y amenazas del maracuyá</b> · Fundamentos de Programación para Ciencias Biológicas ·
-      Universidad Nacional de Colombia. Las recomendaciones son generales y deben validarse con un asistente técnico.</div>
+    <div class="pie">Generado por <b>{{ marca.MARCA }} · {{ marca.NOMBRE }}</b> · {{ marca.CREDITOS }}. Las recomendaciones son generales y deben validarse con un asistente técnico.</div>
   </div>
 </div>
 </body>

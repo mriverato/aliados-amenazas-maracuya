@@ -16,8 +16,9 @@ UMBRAL_ALTO = 5.0
 UMBRAL_MODERADO = 1.0
 
 FILAS_OTROS = {"Sin clasificar", "Otros (fuera del catálogo)"}
-COLORES = {"amenaza": "#B3261E", "aliado": "#2F6B4F", "mixto": "#C99A1E",
-           "neutro": "#9AA39C", "inocuidad": "#7A3E9D"}
+import marca
+
+COLORES = {t: marca.TIPOS[t] for t in ["amenaza", "aliado", "mixto", "neutro", "inocuidad"]}
 NOMBRES_TIPO = {"amenaza": "Amenaza", "aliado": "Aliado", "mixto": "Mixto",
                 "neutro": "Neutro", "inocuidad": "Inocuidad"}
 
@@ -116,8 +117,9 @@ def generar_reporte(resultados, datos, resumen=None,
     principal = amenazas[0] if amenazas else None
     total_analizadas = int(resultados["n_lecturas"].sum())
 
-    plantilla = Environment(loader=FileSystemLoader(carpeta_plantillas),
-                            autoescape=True).get_template("reporte.html")
+    entorno = Environment(loader=FileSystemLoader(carpeta_plantillas), autoescape=True)
+    entorno.globals.update(marca=marca)          # nombre y colores de la plataforma
+    plantilla = entorno.get_template("reporte.html")
     return plantilla.render(
         datos={k: (v or "No indicado") for k, v in datos.items()},
         muestra=resultados["muestra"].iloc[0],

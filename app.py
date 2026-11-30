@@ -1,10 +1,12 @@
 """
 app.py
-Página web de "Aliados y amenazas del maracuyá".
+BioPa · BioPassiflora — plataforma web de análisis del microbioma del maracuyá.
 
-Para abrirla, en la Terminal de PyCharm (desde Proyecto_maracuya):
+Para abrirla en el computador (Terminal de PyCharm, desde Proyecto_maracuya):
     streamlit run app.py
-Se abre sola en el navegador, en http://localhost:8501
+
+Este archivo solo contiene la interfaz. El análisis está en analisis.py,
+los informes en reporte.py y ficha_maracuya.py, y el historial en historial.py.
 """
 import gzip
 import re
@@ -13,64 +15,46 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
+import estilo
+import marca
 from ficha_maracuya import (clasificar, generar_comparacion, leer_csv_robusto,
                             leer_datos_muestras)
 from historial import guardar_en_historial, leer_historial, patrones
-from reporte import cargar_fichas, generar_reporte
+from reporte import FILAS_OTROS, calcular_semaforo, cargar_fichas, generar_reporte
 
 CARPETA_SUBIDAS = Path("muestras/subidas")
+CARPETA_RESULTADOS = Path("resultados")
 BASE_BLAST = Path("referencias/blastdb/maracuya_ref")
 FASTA_COMPRIMIDO = Path("referencias/procesadas/base_conjunta.fasta.gz")
-CARPETA_RESULTADOS = Path("resultados")
+RUTA_FICHAS = "referencias/fichas_generos.csv"
 
-st.set_page_config(page_title="Aliados y amenazas del maracuyá", page_icon="🌱", layout="wide")
+PAGINAS = ["Inicio", "Análisis de muestras", "Informes", "Comparación",
+           "Historial y patrones", "Metodología"]
+ICONOS_MENU = {"Inicio": "◐", "Análisis de muestras": "⌬", "Informes": "▤",
+               "Comparación": "⇄", "Historial y patrones": "◷", "Metodología": "ⓘ"}
+NOMBRES_TIPO = {"aliado": "Posible aliado", "amenaza": "Posible amenaza", "mixto": "Mixto",
+                "inocuidad": "Inocuidad", "neutro": "Neutro", "otros": "Fuera del catálogo"}
 
-# ---------------------------------------------------------------------------
-# Estilo visual
-# ---------------------------------------------------------------------------
-st.markdown("""
-<style>
-  .hero { background: #24473D; color: #fff; border-radius: 18px; padding: 34px 38px; margin-bottom: 22px; }
-  .hero h1, .hero h1 span { color: #fff; margin: 0 0 6px; font-size: 38px; }
-  .hero h1 .acento { color: #E9B82E; }
-  .hero p { color: #DDE6D8; font-size: 18px; margin: 0; }
-  .pasos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
-  .paso { background: #F4F2EC; border-radius: 14px; padding: 16px 18px; }
-  .paso b { display: block; color: #24473D; font-size: 17px; }
-  .paso small { color: #2F6B4F; font-weight: 700; letter-spacing: 1px; }
-  @media (max-width: 700px) { .pasos { grid-template-columns: 1fr; } }
-</style>
-<div class="hero">
-  <h1>Aliados y <span class="acento">amenazas</span> del maracuyá</h1>
-  <p>Suba la secuencia de su muestra y reciba un reporte claro para el agricultor:
-     qué microorganismos hay, cuáles ayudan, cuáles dañan y qué hacer.</p>
-</div>
-<div class="pasos">
-  <div class="paso"><small>PASO 1</small><b>Suba la secuencia</b>Archivo FASTQ de 16S (bacterias) o ITS (hongos).</div>
-  <div class="paso"><small>PASO 2</small><b>Complete los datos</b>Finca, variedad y estado de las plantas.</div>
-  <div class="paso"><small>PASO 3</small><b>Reciba el reporte</b>Semáforo de riesgo, aliados, amenazas y plan de manejo.</div>
-</div>
-""", unsafe_allow_html=True)
+st.set_page_config(page_title=f"{marca.MARCA} · {marca.NOMBRE}", page_icon="🧬",
+                   layout="wide", initial_sidebar_state="expanded")
+st.markdown(estilo.CSS, unsafe_allow_html=True)
 
 
 # ---------------------------------------------------------------------------
-# Funciones de la página
+# Funciones de apoyo (sin cambios en la lógica)
 # ---------------------------------------------------------------------------
 @st.cache_resource(show_spinner="Preparando la base de referencia (solo la primera vez)...")
 def preparar_base():
-    """
-    En el servidor de internet la base de BLAST no existe al principio:
-    se construye una sola vez a partir del FASTA comprimido del repositorio.
-    En el computador local ya existe, así que no hace nada.
-    """
+    """En el servidor construye la base de BLAST una sola vez; en el computador ya existe."""
     if list(BASE_BLAST.parent.glob(BASE_BLAST.name + ".n*")):
         return "La base ya existe"
     BASE_BLAST.parent.mkdir(parents=True, exist_ok=True)
-    fasta = FASTA_COMPRIMIDO.with_suffix("")             # base_conjunta.fasta
+    fasta = FASTA_COMPRIMIDO.with_suffix("")
     with gzip.open(FASTA_COMPRIMIDO, "rb") as origen, open(fasta, "wb") as destino:
         shutil.copyfileobj(origen, destino)
     subprocess.run(["makeblastdb", "-in", str(fasta), "-dbtype", "nucl",
@@ -83,8 +67,27 @@ def nombre_seguro(texto):
     return re.sub(r"[^A-Za-z0-9_-]+", "_", texto).strip("_") or "muestra"
 
 
+def html(texto):
+    st.markdown(texto, unsafe_allow_html=True)
+
+
+def ir_a(pagina):
+    st.session_state["pagina"] = pagina
+
+
+def elegir_marcador(clave):
+    """Selección del marcador como botones (o círculos en versiones antiguas de Streamlit)."""
+    formato = lambda m: "ITS · hongos" if m == "ITS" else "16S · bacterias"
+    if hasattr(st, "segmented_control"):
+        valor = st.segmented_control("Marcador", ["ITS", "16S"], default="ITS", key=clave,
+                                     format_func=formato, label_visibility="collapsed")
+        return valor or "ITS"
+    return st.radio("Marcador", ["ITS", "16S"], horizontal=True, key=clave, format_func=formato,
+                    label_visibility="collapsed")
+
+
 def formulario_datos(clave):
-    """Pide los datos de la finca y la muestra. 'clave' evita choques entre pestañas."""
+    """Metadatos de la finca y la muestra (los mismos campos de siempre)."""
     c1, c2, c3 = st.columns(3)
     datos = {
         "laboratorio": c1.text_input("Laboratorio", key=f"lab_{clave}"),
@@ -108,44 +111,145 @@ def formulario_datos(clave):
     return datos
 
 
-def mostrar_reporte(html, resultados, nombre):
-    """Muestra el reporte en la página y ofrece descargarlo."""
-    st.success("¡Reporte listo! Use el botón verde «Guardar como PDF» del reporte, o descárguelo en HTML.")
-    c1, c2 = st.columns(2)
-    c1.download_button("⬇️ Descargar reporte (HTML)", html, file_name=f"reporte_{nombre}.html",
-                       mime="text/html", use_container_width=True)
-    c2.download_button("⬇️ Descargar resultados (CSV)", resultados.to_csv(index=False).encode("utf-8"),
-                       file_name=f"resultados_{nombre}.csv", mime="text/csv",
-                       use_container_width=True)
-    if hasattr(st, "iframe"):            # versiones nuevas de Streamlit
-        st.iframe(html, height=3400)
-    else:                                # versiones anteriores
-        components.html(html, height=3400, scrolling=True)
+def mostrar_html(contenido, alto):
+    if hasattr(st, "iframe"):
+        st.iframe(contenido, height=alto)
+    else:
+        components.html(contenido, height=alto, scrolling=True)
 
 
 # ---------------------------------------------------------------------------
-# Pestañas
+# Panel de resultados (solo muestra datos reales de la tabla de resultados)
 # ---------------------------------------------------------------------------
-pestana_analisis, pestana_ejemplo, pestana_comparar, pestana_historial, pestana_info = st.tabs(
-    ["🔬 Analizar una muestra", "📄 Ver un ejemplo", "📊 Comparar muestras",
-     "📚 Historial y patrones", "ℹ️ Cómo funciona"])
+def panel_resultados(resultados, resumen=None):
+    fichas = cargar_fichas(RUTA_FICHAS)
+    tabla = resultados.merge(fichas[["genero", "tipo"]], on="genero", how="left")
+    tabla.loc[tabla["genero"].isin(FILAS_OTROS), "tipo"] = "otros"
+    tabla["tipo"] = tabla["tipo"].fillna("neutro")
+    tabla["clase"] = tabla["tipo"].map(NOMBRES_TIPO)
+    detectados = tabla[tabla["tipo"] != "otros"].sort_values("abundancia_relativa", ascending=False)
+    semaforo = calcular_semaforo(detectados)
+    asignado = 100 - tabla.loc[tabla["tipo"] == "otros", "abundancia_relativa"].sum()
+    resumen = resumen or {}
 
-with pestana_analisis:
-    st.subheader("1. Suba la secuencia")
-    archivo = st.file_uploader("Archivo FASTQ (R1). Se aceptan archivos comprimidos (.gz).",
-                               type=["fastq", "fq", "gz"])
-    marcador = st.radio("¿Qué se secuenció?", ["ITS", "16S"], horizontal=True,
-                        format_func=lambda m: "ITS · hongos" if m == "ITS" else "16S · bacterias")
-    nombre = st.text_input("Nombre de la muestra",
-                           value=archivo.name.split("_")[0].split(".")[0] if archivo else "")
+    primera = ((f"{resumen['lecturas_totales']:,}".replace(",", " "), "Lecturas en el archivo")
+               if resumen.get("lecturas_totales") else (len(detectados), "Géneros del catálogo identificados"))
+    html(estilo.metricas([
+        (primera[0], primera[1], False),
+        (f"{int(resultados['n_lecturas'].sum()):,}".replace(",", " "), "Lecturas analizadas con BLAST", False),
+        (f"{asignado:.1f} %", "Lecturas asignadas al catálogo", False),
+        (semaforo["nivel"], "Nivel de riesgo (semáforo)", True),
+    ]))
 
-    st.subheader("2. Complete los datos")
-    datos = formulario_datos("analisis")
+    colores = alt.Scale(domain=list(NOMBRES_TIPO.values()),
+                        range=[marca.TIPOS[t] for t in NOMBRES_TIPO])
+    izquierda, derecha = st.columns([1.6, 1])
+    with izquierda.container(border=True):
+        html(estilo.tarjeta("Abundancia relativa por género",
+                            "Géneros del catálogo identificados en la muestra (% de las lecturas analizadas)."))
+        grafico = (alt.Chart(detectados).mark_bar(cornerRadiusEnd=3, height=16)
+                   .encode(x=alt.X("abundancia_relativa:Q", title="% de lecturas"),
+                           y=alt.Y("genero:N", sort="-x", title=None,
+                                   axis=alt.Axis(labelFontStyle="italic", labelFontSize=12,
+                                                 labelOverlap=False, labelLimit=180)),
+                           color=alt.Color("clase:N", scale=colores, legend=None),
+                           tooltip=[alt.Tooltip("genero:N", title="Género"),
+                                    alt.Tooltip("clase:N", title="Clasificación"),
+                                    alt.Tooltip("n_lecturas:Q", title="Lecturas"),
+                                    alt.Tooltip("abundancia_relativa:Q", title="%", format=".2f")])
+                   .properties(height=max(160, 34 * len(detectados))))
+        st.altair_chart(grafico, use_container_width=True)
+        html(estilo.leyenda())
+    with derecha.container(border=True):
+        html(estilo.tarjeta("Composición funcional", "Toda la muestra (100 %), agrupada por clasificación."))
+        composicion = tabla.groupby("clase", as_index=False)["abundancia_relativa"].sum()
+        dona = (alt.Chart(composicion).mark_arc(innerRadius=62, outerRadius=100)
+                .encode(theta="abundancia_relativa:Q",
+                        color=alt.Color("clase:N", scale=colores,
+                                        legend=alt.Legend(title=None, orient="bottom", columns=2)),
+                        tooltip=[alt.Tooltip("clase:N", title="Clasificación"),
+                                 alt.Tooltip("abundancia_relativa:Q", title="%", format=".1f")])
+                .properties(height=300))
+        st.altair_chart(dona, use_container_width=True)
 
-    st.subheader("3. Reciba el reporte")
-    autorizado = st.checkbox("Autorizo guardar los resultados de forma anónima (sin nombre de "
-                             "laboratorio, finca ni lote) para estudiar patrones del cultivo.")
-    if st.button("Analizar muestra", type="primary", disabled=archivo is None):
+    with st.container(border=True):
+        html(estilo.tarjeta("Tabla de resultados", "Clasificación preliminar a nivel de género."))
+        vista = tabla[["genero", "clase", "n_lecturas", "abundancia_relativa", "origen"]].fillna("").rename(
+            columns={"genero": "Género", "clase": "Clasificación", "n_lecturas": "Lecturas",
+                     "abundancia_relativa": "Abundancia (%)", "origen": "Puede provenir de"})
+        st.dataframe(vista, hide_index=True, use_container_width=True,
+                     column_config={"Abundancia (%)": st.column_config.ProgressColumn(
+                         "Abundancia (%)", min_value=0, max_value=100, format="%.2f")})
+    html(estilo.aviso("Las clasificaciones son <b>posibles</b> aliados y amenazas según la función conocida de "
+                      "cada género. La identificación es a nivel de género y no confirma especies, cepas ni "
+                      "enfermedad: los resultados deben validarse en campo y en laboratorio."))
+
+
+def bloque_informe(contenido, resultados, nombre):
+    with st.container(border=True):
+        html(estilo.tarjeta("Informe para el agricultor",
+                            "Use el botón verde «Guardar como PDF» dentro del informe, o descárguelo en HTML."))
+        c1, c2 = st.columns(2)
+        c1.download_button("Descargar informe (HTML)", contenido, file_name=f"informe_{nombre}.html",
+                           mime="text/html", use_container_width=True)
+        c2.download_button("Descargar resultados (CSV)", resultados.to_csv(index=False).encode("utf-8"),
+                           file_name=f"resultados_{nombre}.csv", mime="text/csv",
+                           use_container_width=True)
+        mostrar_html(contenido, 3400)
+
+
+# ---------------------------------------------------------------------------
+# Barra lateral
+# ---------------------------------------------------------------------------
+with st.sidebar:
+    html(estilo.lateral())
+    pagina = st.radio("Navegación", PAGINAS, key="pagina", label_visibility="collapsed",
+                      format_func=lambda p: f"{ICONOS_MENU[p]}   {p}")
+    html(estilo.pie_lateral())
+
+
+# ---------------------------------------------------------------------------
+# Inicio
+# ---------------------------------------------------------------------------
+if pagina == "Inicio":
+    html(estilo.portada())
+    c1, c2, _ = st.columns([1, 1, 3])
+    c1.button("Iniciar análisis", type="primary", on_click=ir_a, args=("Análisis de muestras",),
+              use_container_width=True)
+    c2.button("Ver un informe", on_click=ir_a, args=("Informes",), use_container_width=True)
+    st.write("")
+    html(estilo.encabezado("Qué hace", "Del archivo de secuencias al plan de manejo"))
+    html(estilo.bloques())
+    html(estilo.encabezado("Flujo de trabajo", "Cinco etapas automáticas"))
+    html(estilo.flujo())
+
+
+# ---------------------------------------------------------------------------
+# Análisis de muestras
+# ---------------------------------------------------------------------------
+elif pagina == "Análisis de muestras":
+    html(estilo.encabezado("Espacio de trabajo", "Análisis de muestras",
+                           "Cargue el archivo de secuencias, indique el marcador y registre los datos de la muestra."))
+    izquierda, derecha = st.columns([1.5, 1])
+    with izquierda.container(border=True):
+        html(estilo.tarjeta("1 · Archivo de secuencias",
+                            "FASTQ (R1), sin comprimir o comprimido (.gz). Se usa la calidad de cada base "
+                            "para depurar las lecturas."))
+        archivo = st.file_uploader("Archivo FASTQ", type=["fastq", "fq", "gz"], label_visibility="collapsed")
+    with derecha.container(border=True):
+        html(estilo.tarjeta("2 · Marcador", "Cada archivo contiene un solo marcador."))
+        marcador = elegir_marcador("marcador")
+        nombre = st.text_input("Identificador de la muestra",
+                               value=archivo.name.split("_")[0].split(".")[0] if archivo else "")
+
+    with st.container(border=True):
+        html(estilo.tarjeta("3 · Metadatos de la muestra", "Se incluyen en el informe."))
+        datos = formulario_datos("analisis")
+        autorizado = st.checkbox("Autorizo guardar los resultados de forma anónima (sin nombre de "
+                                 "laboratorio, finca ni lote) para estudiar patrones del cultivo.")
+        analizar = st.button("Ejecutar análisis", type="primary", disabled=archivo is None)
+
+    if analizar:
         if shutil.which("blastn") is None:
             st.error("No se encontró BLAST en este computador. Instálelo y reinicie la aplicación.")
             st.stop()
@@ -159,8 +263,8 @@ with pestana_analisis:
         ruta.write_bytes(archivo.getbuffer())
 
         with st.status("Analizando la muestra...", expanded=True) as estado:
-            st.write("Limpiando las secuencias y comparándolas con la base de referencia. "
-                     "Esto puede tardar unos minutos.")
+            st.write("Depuración de lecturas · comparación con BLAST · conteo de géneros. "
+                     "Puede tardar unos minutos.")
             try:
                 resultados, resumen = analizar_muestra(str(ruta), marcador, nombre)
             except Exception as error:
@@ -172,51 +276,75 @@ with pestana_analisis:
         CARPETA_RESULTADOS.mkdir(exist_ok=True)
         resultados.to_csv(CARPETA_RESULTADOS / f"{nombre}_resultados.csv", index=False,
                           encoding="utf-8")
-        st.session_state["reporte"] = (generar_reporte(resultados, datos, resumen),
-                                       resultados, nombre)
+        st.session_state["analisis"] = (resultados, resumen, datos, nombre)
         if autorizado:
             numero = guardar_en_historial(resultados, datos, resumen)
-            st.info(f"Resultados guardados en el historial (análisis n.º {numero}). ¡Gracias!")
+            st.info(f"Resultados guardados en el historial (análisis n.º {numero}).")
 
-    if "reporte" in st.session_state:
-        mostrar_reporte(*st.session_state["reporte"])
+    if "analisis" in st.session_state:
+        resultados, resumen, datos_g, nombre_g = st.session_state["analisis"]
+        html(estilo.encabezado("Resultados", f"Muestra {nombre_g}"))
+        panel_resultados(resultados, resumen)
+        bloque_informe(generar_reporte(resultados, datos_g, resumen), resultados, nombre_g)
 
-with pestana_ejemplo:
-    st.write("Genere el reporte de una muestra que ya fue analizada, sin volver a correr BLAST.")
+
+# ---------------------------------------------------------------------------
+# Informes
+# ---------------------------------------------------------------------------
+elif pagina == "Informes":
+    html(estilo.encabezado("Informes", "Resultados e informes de muestras analizadas",
+                           "Consulte los resultados de una muestra ya procesada y genere su informe, "
+                           "sin volver a ejecutar BLAST."))
     disponibles = sorted(CARPETA_RESULTADOS.glob("*_resultados.csv"))
     if not disponibles:
         st.info("Todavía no hay muestras analizadas en la carpeta 'resultados'.")
     else:
-        elegido = st.selectbox("Muestra", disponibles,
-                               format_func=lambda r: r.name.replace("_resultados.csv", ""))
-        datos_ejemplo = formulario_datos("ejemplo")
-        if st.button("Generar reporte", type="primary"):
-            resultados = leer_csv_robusto(elegido)
-            html = generar_reporte(resultados, datos_ejemplo)
-            mostrar_reporte(html, resultados, elegido.name.replace("_resultados.csv", ""))
+        with st.container(border=True):
+            elegido = st.selectbox("Muestra", disponibles,
+                                   format_func=lambda r: r.name.replace("_resultados.csv", ""))
+            with st.expander("Metadatos para el informe"):
+                datos_ejemplo = formulario_datos("ejemplo")
+            generar = st.button("Ver resultados e informe", type="primary")
+        if generar:
+            st.session_state["informe"] = (elegido, datos_ejemplo)
+        if "informe" in st.session_state:
+            elegido_g, datos_g = st.session_state["informe"]
+            resultados = leer_csv_robusto(elegido_g)
+            nombre_g = elegido_g.name.replace("_resultados.csv", "")
+            html(estilo.encabezado("Resultados", f"Muestra {nombre_g}"))
+            panel_resultados(resultados)
+            bloque_informe(generar_reporte(resultados, datos_g), resultados, nombre_g)
 
-with pestana_comparar:
-    st.write("Compare dos o más muestras ya analizadas, por ejemplo maracuyá amarillo frente a morado.")
+
+# ---------------------------------------------------------------------------
+# Comparación
+# ---------------------------------------------------------------------------
+elif pagina == "Comparación":
+    html(estilo.encabezado("Comparación", "Comparar comunidades microbianas",
+                           "Compare dos o más muestras, por ejemplo maracuyá amarillo frente a morado."))
     disponibles = sorted(CARPETA_RESULTADOS.glob("*_resultados.csv"))
-    elegidas = st.multiselect("Muestras", disponibles, default=disponibles[:2],
-                              format_func=lambda r: r.name.replace("_resultados.csv", ""))
-    st.caption("La variedad de cada muestra se toma del archivo datos_muestras.csv, si existe.")
-    if st.button("Comparar", type="primary", disabled=len(elegidas) < 2):
-        fichas = cargar_fichas("referencias/fichas_generos.csv")
+    with st.container(border=True):
+        elegidas = st.multiselect("Muestras", disponibles, default=disponibles[:2],
+                                  format_func=lambda r: r.name.replace("_resultados.csv", ""))
+        st.caption("La variedad de cada muestra se toma del archivo datos_muestras.csv, si existe.")
+        comparar = st.button("Comparar muestras", type="primary", disabled=len(elegidas) < 2)
+    if comparar:
+        fichas = cargar_fichas(RUTA_FICHAS)
         tablas = [clasificar(leer_csv_robusto(r), fichas) for r in elegidas]
         nombres = [str(t["muestra"].iloc[0]) for t in tablas]
-        html = generar_comparacion(tablas, nombres, leer_datos_muestras("datos_muestras.csv"))
-        st.download_button("⬇️ Descargar comparación (HTML)", html,
+        contenido = generar_comparacion(tablas, nombres, leer_datos_muestras("datos_muestras.csv"))
+        st.download_button("Descargar comparación (HTML)", contenido,
                            file_name="comparacion_muestras.html", mime="text/html")
-        if hasattr(st, "iframe"):
-            st.iframe(html, height=2800)
-        else:
-            components.html(html, height=2800, scrolling=True)
+        mostrar_html(contenido, 2800)
 
-with pestana_historial:
-    st.write("Cada análisis autorizado se guarda en la base de datos. Con muchas muestras se pueden "
-             "buscar patrones: por ejemplo, qué microorganismos son más comunes según la variedad, "
-             "el país o el estado de las plantas.")
+
+# ---------------------------------------------------------------------------
+# Historial y patrones
+# ---------------------------------------------------------------------------
+elif pagina == "Historial y patrones":
+    html(estilo.encabezado("Historial", "Historial y patrones",
+                           "Cada análisis autorizado se registra de forma anónima. Con más muestras es posible "
+                           "explorar tendencias según la variedad, el país o el estado de las plantas."))
     muestras_h, resultados_h = leer_historial()
 
     if st.button("Agregar al historial las muestras de ejemplo"):
@@ -235,49 +363,72 @@ with pestana_historial:
     if muestras_h.empty:
         st.info("Todavía no hay análisis en el historial.")
     else:
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Análisis guardados", len(muestras_h))
-        c2.metric("Países", muestras_h["pais"].replace("", pd.NA).nunique())
-        c3.metric("Variedades", muestras_h["variedad"].replace("", pd.NA).nunique())
+        html(estilo.metricas([
+            (len(muestras_h), "Análisis registrados", True),
+            (muestras_h["pais"].replace("", pd.NA).nunique(), "Países", False),
+            (muestras_h["variedad"].replace("", pd.NA).nunique(), "Variedades", False),
+            (muestras_h["marcador"].nunique(), "Marcadores", False),
+        ]))
+        with st.container(border=True):
+            html(estilo.tarjeta("Explorar patrones",
+                                "Abundancia promedio de cada género según una variable de la muestra."))
+            variables = {"variedad": "Variedad", "pais": "País", "estado": "Estado de las plantas",
+                         "tejido": "Tipo de muestra", "nivel_riesgo": "Nivel de riesgo"}
+            c1, c2 = st.columns([1, 2])
+            por = c1.selectbox("Agrupar según", list(variables), format_func=variables.get)
+            todos = sorted(set(resultados_h["genero"]) - FILAS_OTROS)
+            sugeridos = [g for g in ["Trichoderma", "Fusarium"] if g in todos] or todos[:2]
+            generos = c2.multiselect("Géneros", todos, default=sugeridos)
+            if generos:
+                tabla_p = patrones(muestras_h, resultados_h, por, generos)
+                largo = tabla_p.drop(columns="n_muestras").reset_index().melt(
+                    id_vars=por, var_name="genero", value_name="abundancia")
+                tipos = cargar_fichas(RUTA_FICHAS).set_index("genero")["tipo"]
+                largo["clase"] = largo["genero"].map(tipos).fillna("neutro").map(NOMBRES_TIPO)
+                grafico = (alt.Chart(largo).mark_bar(cornerRadiusEnd=3)
+                           .encode(y=alt.Y(f"{por}:N", title=None),
+                                   x=alt.X("abundancia:Q", title="Abundancia promedio (%)"),
+                                   yOffset="genero:N",
+                                   color=alt.Color("genero:N", legend=alt.Legend(title=None, orient="bottom")),
+                                   tooltip=["genero", "clase", alt.Tooltip("abundancia:Q", format=".2f")])
+                           .properties(height=max(140, 40 * len(tabla_p) * len(generos) / 2)))
+                st.altair_chart(grafico, use_container_width=True)
+                st.dataframe(tabla_p, use_container_width=True)
+                st.caption("n_muestras indica cuántos análisis respaldan cada promedio.")
+        with st.expander("Ver todos los análisis registrados"):
+            st.dataframe(muestras_h[["id_analisis", "muestra", "marcador", "pais", "variedad", "tejido",
+                                     "estado", "nivel_riesgo", "pct_aliados", "pct_amenazas"]],
+                         hide_index=True, use_container_width=True)
+        html(estilo.aviso("Con pocas muestras los promedios son solo indicativos. En la versión publicada, el "
+                          "historial se reinicia cuando el servidor se reinicia; guardarlo de forma permanente "
+                          "requiere una base de datos en la nube (trabajo futuro)."))
 
-        st.markdown("**Muestras en el historial**")
-        st.dataframe(muestras_h[["id_analisis", "muestra", "marcador", "pais", "variedad", "tejido",
-                                 "estado", "nivel_riesgo", "pct_aliados", "pct_amenazas"]],
-                     hide_index=True, use_container_width=True)
 
-        st.markdown("**Buscar patrones**")
-        variables = {"variedad": "Variedad", "pais": "País", "estado": "Estado de las plantas",
-                     "tejido": "Tipo de muestra", "nivel_riesgo": "Nivel de riesgo"}
-        por = st.selectbox("Comparar según", list(variables), format_func=variables.get)
-        todos = sorted(set(resultados_h["genero"]) - {"Sin clasificar", "Otros (fuera del catálogo)"})
-        sugeridos = [g for g in ["Trichoderma", "Fusarium"] if g in todos] or todos[:2]
-        generos = st.multiselect("Microorganismos", todos, default=sugeridos)
-        if generos:
-            tabla_p = patrones(muestras_h, resultados_h, por, generos)
-            st.caption("Abundancia promedio (%) de cada microorganismo. "
-                       "n_muestras indica cuántos análisis hay en cada grupo.")
-            st.dataframe(tabla_p, use_container_width=True)
-            try:
-                st.bar_chart(tabla_p.drop(columns="n_muestras"), stack=False)
-            except TypeError:                      # versiones antiguas de Streamlit
-                st.bar_chart(tabla_p.drop(columns="n_muestras"))
-        st.caption("Con pocas muestras los promedios son solo indicativos. En la versión publicada en "
-                   "internet, el historial se reinicia cuando el servidor se reinicia; guardarlo de forma "
-                   "permanente requiere una base de datos en la nube (trabajo futuro).")
-
-with pestana_info:
-    st.markdown("""
-**¿Para quién es?** Para laboratorios, asistentes técnicos y entidades que ya tienen muestras
-secuenciadas de cultivos de pasifloras. El reporte está escrito para que lo entienda el agricultor.
-
-**¿Qué hace el programa?**
-1. Limpia las secuencias y toma una muestra de 2000 lecturas.
-2. Las compara con BLAST contra una base de referencia propia, construida con UNITE (hongos)
-   y SILVA (bacterias), filtrada a los géneros de interés para el maracuyá.
-3. Cuenta los microorganismos y los clasifica como aliados, amenazas, mixtos o de riesgo para la inocuidad.
-4. Consulta las listas de cuarentena de las organizaciones regionales de protección de plantas (EPPO).
-5. Genera el reporte con un semáforo de riesgo y un plan de manejo.
-
-**Limitaciones:** la identificación es a nivel de género, no detecta virus ni nematodos, y las
-recomendaciones son generales: deben validarse con un asistente técnico.
+# ---------------------------------------------------------------------------
+# Metodología
+# ---------------------------------------------------------------------------
+else:
+    html(estilo.encabezado("Metodología", "Cómo funciona " + marca.MARCA,
+                           "De la secuencia al plan de manejo, en cinco etapas automáticas."))
+    html(estilo.flujo())
+    c1, c2 = st.columns(2)
+    with c1.container(border=True):
+        html(estilo.tarjeta("Fuentes de referencia"))
+        st.markdown("""
+- **UNITE 10.2** (eucariotas, con *singletons*): secuencias ITS de hongos y oomicetos.
+- **SILVA 144** (SSU Ref NR99): secuencias 16S de bacterias, sin mitocondrias ni cloroplastos.
+- **EPPO Global Database** (API v2): plagas registradas en *Passiflora edulis* y listas de cuarentena
+  de las organizaciones regionales de protección de plantas.
+- Base de referencia propia filtrada a los géneros del catálogo; umbrales de BLAST: identidad ≥ 97 %,
+  cobertura ≥ 80 %, E-value ≤ 1e-10.
+""")
+    with c2.container(border=True):
+        html(estilo.tarjeta("Validación y limitaciones"))
+        st.markdown("""
+- **Validación:** con datos públicos de rizosfera de maracuyá, la plataforma reproduce el hallazgo del
+  estudio original: más *Trichoderma* en el maracuyá amarillo y más *Fusarium* en el morado.
+- La identificación es a nivel de **género**: no distingue especies ni cepas.
+- Con 16S e ITS **no** se detectan virus ni nematodos.
+- Un microorganismo fuera del catálogo no debe considerarse automáticamente inocuo.
+- Las recomendaciones son generales y deben validarse con un asistente técnico.
 """)

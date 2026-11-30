@@ -3,19 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Comparación de muestras · Aliados y amenazas del maracuyá</title>
+<title>{{ marca.MARCA }} · Comparación de muestras</title>
 <style>
-  :root { --verde: #24473D; --verde2: #2F6B4F; --salvia: #C2D5BC; --crema: #F6F4EE;
-          --texto: #1F2421; --gris: #5E6560; --borde: #DCD8CC; }
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap');
+  :root { --verde: {{ marca.COLOR.bosque }}; --verde2: {{ marca.COLOR.botanico }}; --salvia: #CFDDC8; --crema: {{ marca.COLOR.salvia_2 }};
+          --texto: {{ marca.COLOR.carbon }}; --gris: {{ marca.COLOR.gris }}; --borde: {{ marca.COLOR.borde }}; }
   * { box-sizing: border-box; }
   body { margin: 0; background: #ECEAE4; color: var(--texto);
-         font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; line-height: 1.5; }
+         font-family: "IBM Plex Sans", "Segoe UI", Arial, sans-serif; line-height: 1.5; }
   .hoja { max-width: 920px; margin: 24px auto; background: #fff; border-radius: 14px;
           overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.08); }
   .encabezado { background: var(--verde); color: #fff; padding: 28px 40px; }
   .encabezado .etiqueta { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--salvia); }
   .encabezado h1 { margin: 4px 0; font-size: 28px; }
   .encabezado p { margin: 0; color: #DDE6D8; }
+  .marca { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .marca b { font-size: 20px; } .marca b span { color: {{ marca.COLOR.maracuya }}; }
+  .marca small { display: block; font-size: 12px; color: #C9D8C4; }
   .cuerpo { padding: 28px 40px 36px; }
   h2 { font-size: 15px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--verde2);
        margin: 30px 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--salvia); }
@@ -49,8 +53,9 @@
 <button class="boton-pdf" onclick="window.print()">🖨️ Guardar como PDF</button>
 <div class="hoja">
   <div class="encabezado">
+    <div class="marca">{{ marca.logo(40)|safe }}<div><b>Bio<span>Pa</span></b><small>{{ marca.NOMBRE }} · {{ marca.LEMA }}</small></div></div>
     <div class="etiqueta">Informe comparativo</div>
-    <h1>Aliados y amenazas del maracuyá</h1>
+    <h1>Comparación de comunidades microbianas</h1>
     <p>Comparación de {{ resumen|length }} muestras · {{ fecha }}</p>
   </div>
   <div class="cuerpo">
@@ -63,8 +68,8 @@
         <div class="variedad">{{ r.variedad }}</div>
         <span class="nivel" style="background: {{ r.color }}">Riesgo {{ r.nivel }}</span>
         <div class="cifras">
-          <div><b style="color:#2F6B4F">{{ "%.1f"|format(r.aliados) }} %</b>aliados</div>
-          <div><b style="color:#B3261E">{{ "%.1f"|format(r.amenazas) }} %</b>amenazas</div>
+          <div><b style="color:{{ marca.TIPOS.aliado }}">{{ "%.1f"|format(r.aliados) }} %</b>aliados</div>
+          <div><b style="color:{{ marca.TIPOS.amenaza }}">{{ "%.1f"|format(r.amenazas) }} %</b>amenazas</div>
         </div>
       </div>
       {% endfor %}
@@ -97,8 +102,7 @@
       considerarse automáticamente inocuo.
     </div>
 
-    <div class="pie">Generado por <b>Aliados y amenazas del maracuyá</b> · Fundamentos de Programación para
-      Ciencias Biológicas · Universidad Nacional de Colombia.</div>
+    <div class="pie">Generado por <b>{{ marca.MARCA }} · {{ marca.NOMBRE }}</b> · {{ marca.CREDITOS }}.</div>
   </div>
 </div>
 </body>
