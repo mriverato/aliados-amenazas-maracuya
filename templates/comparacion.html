@@ -35,11 +35,18 @@
   .explica { font-size: 14px; color: var(--gris); margin: 4px 0 10px; }
   .nota { font-size: 13px; color: var(--gris); background: var(--crema); border-radius: 10px; padding: 10px 14px; }
   .pie { font-size: 12px; color: var(--gris); border-top: 1px solid var(--borde); margin-top: 28px; padding-top: 12px; }
-  @media print { body { background: #fff; } .hoja { box-shadow: none; margin: 0; }
+  .boton-pdf { position: fixed; top: 14px; right: 14px; z-index: 10; background: #2F6B4F; color: #fff;
+               border: none; border-radius: 22px; padding: 10px 18px; font-size: 14px; font-weight: 700;
+               cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.15); }
+  .boton-pdf:hover { background: #24473D; }
+  @media print {
+    .boton-pdf { display: none; }
+    .tarjeta, .grafico, .interpretacion, .nota { break-inside: avoid; } h2, .explica { break-after: avoid; } body { background: #fff; } .hoja { box-shadow: none; margin: 0; }
                  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style>
 </head>
 <body>
+<button class="boton-pdf" onclick="window.print()">🖨️ Guardar como PDF</button>
 <div class="hoja">
   <div class="encabezado">
     <div class="etiqueta">Informe comparativo</div>

@@ -109,7 +109,7 @@ def formulario_datos(clave):
 
 def mostrar_reporte(html, resultados, nombre):
     """Muestra el reporte en la página y ofrece descargarlo."""
-    st.success("¡Reporte listo! Puede descargarlo e imprimirlo o guardarlo como PDF desde el navegador.")
+    st.success("¡Reporte listo! Use el botón verde «Guardar como PDF» del reporte, o descárguelo en HTML.")
     c1, c2 = st.columns(2)
     c1.download_button("⬇️ Descargar reporte (HTML)", html, file_name=f"reporte_{nombre}.html",
                        mime="text/html", use_container_width=True)
