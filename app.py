@@ -19,6 +19,7 @@ import streamlit.components.v1 as components
 
 from ficha_maracuya import (clasificar, generar_comparacion, leer_csv_robusto,
                             leer_datos_muestras)
+from historial import guardar_en_historial, leer_historial, patrones
 from reporte import cargar_fichas, generar_reporte
 
 CARPETA_SUBIDAS = Path("muestras/subidas")
@@ -125,8 +126,9 @@ def mostrar_reporte(html, resultados, nombre):
 # ---------------------------------------------------------------------------
 # Pestañas
 # ---------------------------------------------------------------------------
-pestana_analisis, pestana_ejemplo, pestana_comparar, pestana_info = st.tabs(
-    ["🔬 Analizar una muestra", "📄 Ver un ejemplo", "📊 Comparar muestras", "ℹ️ Cómo funciona"])
+pestana_analisis, pestana_ejemplo, pestana_comparar, pestana_historial, pestana_info = st.tabs(
+    ["🔬 Analizar una muestra", "📄 Ver un ejemplo", "📊 Comparar muestras",
+     "📚 Historial y patrones", "ℹ️ Cómo funciona"])
 
 with pestana_analisis:
     st.subheader("1. Suba la secuencia")
@@ -141,6 +143,8 @@ with pestana_analisis:
     datos = formulario_datos("analisis")
 
     st.subheader("3. Reciba el reporte")
+    autorizado = st.checkbox("Autorizo guardar los resultados de forma anónima (sin nombre de "
+                             "laboratorio, finca ni lote) para estudiar patrones del cultivo.")
     if st.button("Analizar muestra", type="primary", disabled=archivo is None):
         if shutil.which("blastn") is None:
             st.error("No se encontró BLAST en este computador. Instálelo y reinicie la aplicación.")
@@ -170,6 +174,9 @@ with pestana_analisis:
                           encoding="utf-8")
         st.session_state["reporte"] = (generar_reporte(resultados, datos, resumen),
                                        resultados, nombre)
+        if autorizado:
+            numero = guardar_en_historial(resultados, datos, resumen)
+            st.info(f"Resultados guardados en el historial (análisis n.º {numero}). ¡Gracias!")
 
     if "reporte" in st.session_state:
         mostrar_reporte(*st.session_state["reporte"])
@@ -205,6 +212,58 @@ with pestana_comparar:
             st.iframe(html, height=2800)
         else:
             components.html(html, height=2800, scrolling=True)
+
+with pestana_historial:
+    st.write("Cada análisis autorizado se guarda en la base de datos. Con muchas muestras se pueden "
+             "buscar patrones: por ejemplo, qué microorganismos son más comunes según la variedad, "
+             "el país o el estado de las plantas.")
+    muestras_h, resultados_h = leer_historial()
+
+    if st.button("Agregar al historial las muestras de ejemplo"):
+        datos_ej = leer_datos_muestras("datos_muestras.csv")
+        ya_guardadas = set(muestras_h["muestra"]) if not muestras_h.empty else set()
+        agregadas = 0
+        for ruta in sorted(CARPETA_RESULTADOS.glob("*_resultados.csv")):
+            tabla = leer_csv_robusto(ruta)
+            muestra = str(tabla["muestra"].iloc[0])
+            if muestra not in ya_guardadas:
+                guardar_en_historial(tabla, {k: str(v) for k, v in datos_ej.get(muestra, {}).items()})
+                agregadas += 1
+        st.success(f"Se agregaron {agregadas} muestras al historial.")
+        muestras_h, resultados_h = leer_historial()
+
+    if muestras_h.empty:
+        st.info("Todavía no hay análisis en el historial.")
+    else:
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Análisis guardados", len(muestras_h))
+        c2.metric("Países", muestras_h["pais"].replace("", pd.NA).nunique())
+        c3.metric("Variedades", muestras_h["variedad"].replace("", pd.NA).nunique())
+
+        st.markdown("**Muestras en el historial**")
+        st.dataframe(muestras_h[["id_analisis", "muestra", "marcador", "pais", "variedad", "tejido",
+                                 "estado", "nivel_riesgo", "pct_aliados", "pct_amenazas"]],
+                     hide_index=True, use_container_width=True)
+
+        st.markdown("**Buscar patrones**")
+        variables = {"variedad": "Variedad", "pais": "País", "estado": "Estado de las plantas",
+                     "tejido": "Tipo de muestra", "nivel_riesgo": "Nivel de riesgo"}
+        por = st.selectbox("Comparar según", list(variables), format_func=variables.get)
+        todos = sorted(set(resultados_h["genero"]) - {"Sin clasificar", "Otros (fuera del catálogo)"})
+        sugeridos = [g for g in ["Trichoderma", "Fusarium"] if g in todos] or todos[:2]
+        generos = st.multiselect("Microorganismos", todos, default=sugeridos)
+        if generos:
+            tabla_p = patrones(muestras_h, resultados_h, por, generos)
+            st.caption("Abundancia promedio (%) de cada microorganismo. "
+                       "n_muestras indica cuántos análisis hay en cada grupo.")
+            st.dataframe(tabla_p, use_container_width=True)
+            try:
+                st.bar_chart(tabla_p.drop(columns="n_muestras"), stack=False)
+            except TypeError:                      # versiones antiguas de Streamlit
+                st.bar_chart(tabla_p.drop(columns="n_muestras"))
+        st.caption("Con pocas muestras los promedios son solo indicativos. En la versión publicada en "
+                   "internet, el historial se reinicia cuando el servidor se reinicia; guardarlo de forma "
+                   "permanente requiere una base de datos en la nube (trabajo futuro).")
 
 with pestana_info:
     st.markdown("""
