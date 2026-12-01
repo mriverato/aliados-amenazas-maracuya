@@ -1,13 +1,4 @@
-"""
-app.py
-BioPa · BioPassiflora — plataforma web de análisis del microbioma del maracuyá.
 
-Para abrirla en el computador (Terminal de PyCharm, desde Proyecto_maracuya):
-    streamlit run app.py
-
-Este archivo solo contiene la interfaz. El análisis está en analisis.py,
-los informes en reporte.py y ficha_maracuya.py, y el historial en historial.py.
-"""
 import gzip
 import re
 import shutil

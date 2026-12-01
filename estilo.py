@@ -1,8 +1,4 @@
-"""
-estilo.py
-Sistema visual de BioPa (BioPassiflora): tipografía, colores, componentes
-e ilustraciones de la página. No contiene lógica de análisis.
-"""
+
 import marca
 
 C = marca.COLOR
