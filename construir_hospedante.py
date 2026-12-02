@@ -23,7 +23,7 @@ from pathlib import Path
 
 from Bio import Entrez, SeqIO
 
-Entrez.email = "su_correo@unal.edu.co"      # el NCBI pide un correo de contacto
+Entrez.email = "mriverato@unal.edu.co"      # el NCBI pide un correo de contacto
 
 MARCADORES = {
     "rbcL": {"termino": "(rbcL[Gene] OR rbcL[Title])", "min": 400, "max": 1500},
