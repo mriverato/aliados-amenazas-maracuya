@@ -16,6 +16,7 @@ import marca
 from ficha_maracuya import (clasificar, generar_comparacion, leer_csv_robusto,
                             leer_datos_muestras)
 from historial import guardar_en_historial, leer_historial, patrones
+import hospedante
 from reporte import FILAS_OTROS, calcular_semaforo, cargar_fichas, generar_reporte
 
 CARPETA_SUBIDAS = Path("muestras/subidas")
@@ -24,9 +25,9 @@ BASE_BLAST = Path("referencias/blastdb/maracuya_ref")
 FASTA_COMPRIMIDO = Path("referencias/procesadas/base_conjunta.fasta.gz")
 RUTA_FICHAS = "referencias/fichas_generos.csv"
 
-PAGINAS = ["Inicio", "Análisis de muestras", "Informes", "Comparación",
+PAGINAS = ["Inicio", "Análisis de muestras", "Hospedante", "Informes", "Comparación",
            "Historial y patrones", "Metodología"]
-ICONOS_MENU = {"Inicio": "◐", "Análisis de muestras": "⌬", "Informes": "▤",
+ICONOS_MENU = {"Inicio": "◐", "Análisis de muestras": "⌬", "Hospedante": "❦", "Informes": "▤",
                "Comparación": "⇄", "Historial y patrones": "◷", "Metodología": "ⓘ"}
 NOMBRES_TIPO = {"aliado": "Posible aliado", "amenaza": "Posible amenaza", "mixto": "Mixto",
                 "inocuidad": "Inocuidad", "neutro": "Neutro", "otros": "Fuera del catálogo"}
@@ -51,6 +52,23 @@ def preparar_base():
     subprocess.run(["makeblastdb", "-in", str(fasta), "-dbtype", "nucl",
                     "-out", str(BASE_BLAST)], check=True, capture_output=True)
     return "Base construida"
+
+
+@st.cache_resource(show_spinner="Preparando la base de plantas (solo la primera vez)...")
+def preparar_base_hospedante():
+    """Igual que preparar_base, para la base de rbcL y matK de plantas."""
+    base = Path(hospedante.BASE_HOSPEDANTE)
+    if list(base.parent.glob(base.name + ".n*")):
+        return True
+    if not hospedante.FASTA_HOSPEDANTE.exists():
+        return False
+    base.parent.mkdir(parents=True, exist_ok=True)
+    fasta = hospedante.FASTA_HOSPEDANTE.with_suffix("")
+    with gzip.open(hospedante.FASTA_HOSPEDANTE, "rb") as origen, open(fasta, "wb") as destino:
+        shutil.copyfileobj(origen, destino)
+    subprocess.run(["makeblastdb", "-in", str(fasta), "-dbtype", "nucl",
+                    "-out", str(base)], check=True, capture_output=True)
+    return True
 
 
 def nombre_seguro(texto):
@@ -396,6 +414,77 @@ elif pagina == "Historial y patrones":
 
 
 # ---------------------------------------------------------------------------
+# Hospedante (rbcL y matK)
+# ---------------------------------------------------------------------------
+elif pagina == "Hospedante":
+    html(estilo.encabezado("Planta hospedante", "Identificación del hospedante",
+                           "Confirma de qué planta viene la muestra con los códigos de barras de ADN de "
+                           "cloroplasto rbcL y matK, secuenciados por Sanger."))
+    with st.container(border=True):
+        html(estilo.tarjeta("1 · Secuencias Sanger",
+                            "Suba una o las dos. Se aceptan FASTA, texto o cromatogramas .ab1 "
+                            "(los extremos de baja calidad se recortan solos)."))
+        c1, c2 = st.columns(2)
+        archivo_rbcl = c1.file_uploader("rbcL (≈ 550 pb)", type=["fasta", "fa", "fas", "txt", "ab1"],
+                                        key="rbcl")
+        archivo_matk = c2.file_uploader("matK (≈ 800 pb)", type=["fasta", "fa", "fas", "txt", "ab1"],
+                                        key="matk")
+        variedad = st.selectbox("Variedad declarada por el laboratorio",
+                                list(hospedante.ESPECIE_DE_VARIEDAD))
+        identificar = st.button("Identificar hospedante", type="primary",
+                                disabled=not (archivo_rbcl or archivo_matk))
+
+    if identificar:
+        if shutil.which("blastn") is None:
+            st.error("No se encontró BLAST en este computador. Instálelo y reinicie la aplicación.")
+            st.stop()
+        if not preparar_base_hospedante():
+            st.error("Falta la base de plantas. Ejecute una vez «python construir_hospedante.py» "
+                     "en un computador con internet y suba el archivo hospedante.fasta.gz.")
+            st.stop()
+        secuencias = {}
+        try:
+            for marcador, archivo in [("rbcL", archivo_rbcl), ("matK", archivo_matk)]:
+                if archivo:
+                    secuencias[marcador] = hospedante.leer_secuencia(archivo.getvalue(), archivo.name)
+            st.session_state["hospedante"] = hospedante.identificar_hospedante(
+                secuencias, variedad, carpeta="resultados/temporales")
+        except Exception as error:
+            st.error("No se pudo leer o analizar la secuencia.")
+            st.exception(error)
+            st.stop()
+
+    if "hospedante" in st.session_state:
+        r = st.session_state["hospedante"]
+        final, comp = r["final"], r["comparacion"]
+        html(estilo.metricas(
+            [(final["taxon"], "Hospedante más probable", True), (final["nivel"], "Nivel de identificación", False)]
+            + [(f"{p['identidad']:.1f} %" if p["identidad"] is not None else "—",
+                f"Identidad con {p['marcador']}", False) for p in r["por_marcador"]]))
+        avisos = {"coincide": st.success, "discrepa": st.error, "parcial": st.info}
+        avisos.get(comp["estado"], st.warning)(comp["mensaje"])
+        if final["advertencia"]:
+            st.warning(final["advertencia"])
+        for p in r["por_marcador"]:
+            if p["empatadas"]:
+                st.caption(f"{p['marcador']}: estas especies tienen identidades casi iguales y el marcador no "
+                           f"las separa: {', '.join(p['empatadas'])}.")
+        if not r["aciertos"].empty:
+            with st.container(border=True):
+                html(estilo.tarjeta("Mejores coincidencias en BLAST", "Hasta cinco especies por marcador."))
+                vista = r["aciertos"][["marcador", "especie", "identidad", "cobertura", "evalue"]].rename(
+                    columns={"marcador": "Marcador", "especie": "Especie", "identidad": "Identidad (%)",
+                             "cobertura": "Cobertura (%)", "evalue": "E-value"})
+                st.dataframe(vista, hide_index=True, use_container_width=True)
+                st.download_button("Descargar coincidencias (CSV)",
+                                   vista.to_csv(index=False).encode("utf-8"),
+                                   file_name="hospedante_coincidencias.csv", mime="text/csv")
+    html(estilo.aviso("rbcL suele confirmar el género y matK aporta la especie. Ninguno de los dos distingue "
+                      "maracuyá amarillo, maracuyá morado y gulupa, porque son formas de la misma especie "
+                      "(<i>Passiflora edulis</i>); para eso se necesitarían marcadores como microsatélites."))
+
+
+# ---------------------------------------------------------------------------
 # Metodología
 # ---------------------------------------------------------------------------
 else:
@@ -421,5 +510,23 @@ else:
 - La identificación es a nivel de **género**: no distingue especies ni cepas.
 - Con 16S e ITS **no** se detectan virus ni nematodos.
 - Un microorganismo fuera del catálogo no debe considerarse automáticamente inocuo.
-- Las recomendaciones son generales y deben validarse con un asistente técnico.
+- Las recomendaciones provienen de manuales del ICA y de Corpoica (Agrosavia) y deben adaptarse a cada
+  finca con un ingeniero agrónomo.
+- **Hospedante:** rbcL y matK no separan maracuyá amarillo, maracuyá morado y gulupa (misma especie).
 """)
+    c3, c4 = st.columns(2)
+    with c3.container(border=True):
+        html(estilo.tarjeta("Identificación del hospedante"))
+        st.markdown("""
+- Códigos de barras de plantas del CBOL: **rbcL** (≈ 550 pb, confirma el género) y **matK**
+  (≈ 800 pb, aporta la especie), secuenciados por Sanger.
+- Cebadores: rbcLa-F `ATGTCACCACAAACAGAGACTAAAGC` / rbcLa-R `GTAAAATCAAGTCCACCRCG`;
+  matK-KIM-3F `CGTACAGTACTTTTGTGTTTACGAG` / matK-KIM-1R `ACCCAGTCCATCTGGAAATCTTGGTTC`.
+- Base de GenBank con Passifloraceae y, como contexto, otras familias del lote.
+- Umbrales: especie con identidad ≥ 99 % y cobertura ≥ 90 %; si varias especies quedan a menos de
+  0,5 %, solo se informa el género. Si rbcL y matK no concuerdan, se advierte.
+""")
+    with c4.container(border=True):
+        html(estilo.tarjeta("Fuentes de las recomendaciones"))
+        fuentes = pd.read_csv("referencias/fuentes_recomendaciones.csv", encoding="utf-8")
+        st.markdown("\n".join(f"- {f.referencia}" for f in fuentes.itertuples()))

@@ -77,6 +77,12 @@
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th { text-align: left; background: #F3F1EA; padding: 7px 9px; border-bottom: 1px solid #C9C4B6; }
   td { padding: 7px 9px; border-bottom: 1px solid var(--borde); }
+  .ref { font-size: 11px; color: var(--verde2); font-weight: 700; vertical-align: super; margin-left: 2px; }
+  .plan li b { color: var(--verde); }
+  .plan .nota-fuente { display: block; font-size: 11px; color: var(--gris); font-style: italic; }
+  .fuentes { font-size: 12.5px; padding-left: 0; list-style: none; margin: 0; }
+  .fuentes li { margin: 0 0 8px; padding-left: 30px; text-indent: -30px; }
+  .fuentes a { color: var(--verde2); word-break: break-all; }
   .pie { font-size: 12px; color: var(--gris); border-top: 1px solid var(--borde); margin-top: 28px; padding-top: 12px; }
   @media (max-width: 640px) {
     .datos, .cifras, .plan, .dos { grid-template-columns: 1fr; }
@@ -167,7 +173,7 @@
     <div class="tarjeta amenaza">
       <div class="titulo"><b><i>{{ a.genero }}</i> · {{ a.problema }}</b><span>{{ "%.1f"|format(a.abundancia_relativa) }} %</span></div>
       <p><b>Qué hace:</b> {{ a.que_hace }}</p>
-      <p><b>Qué revisar en el campo:</b> {{ a.sintomas }}</p>
+      <p><b>Qué revisar en el campo:</b> {{ a.sintomas }}{% if a.refs %}<span class="ref">[{{ a.refs|join(", ") }}]</span>{% endif %}</p>
       {% if a.regulado_en %}<span class="sello">Este grupo incluye especies en cuarentena ({{ a.regulado_en }})</span>{% endif %}
     </div>
     {% else %}
@@ -180,7 +186,7 @@
     <div class="tarjeta inocuidad">
       <div class="titulo"><b><i>{{ a.genero }}</i></b><span>{{ "%.1f"|format(a.abundancia_relativa) }} %</span></div>
       <p>{{ a.que_hace }}</p>
-      <p><b>Qué hacer:</b> {{ a.manejo_cultural }}</p>
+      <p><b>Qué hacer:</b> {{ a.manejo_cultural }}{% if a.refs %}<span class="ref">[{{ a.refs|join(", ") }}]</span>{% endif %}</p>
     </div>
     {% endfor %}
     {% endif %}
@@ -191,7 +197,7 @@
     <div class="tarjeta aliado">
       <div class="titulo"><b><i>{{ a.genero }}</i> · {{ a.problema|replace("Aliado: ", "") }}</b><span>{{ "%.1f"|format(a.abundancia_relativa) }} %</span></div>
       <p>{{ a.que_hace }}</p>
-      <p><b>Cómo favorecerlo:</b> {{ a.manejo_cultural }}</p>
+      <p><b>Cómo favorecerlo:</b> {{ a.manejo_cultural }} {{ a.manejo_biologico }}{% if a.refs %}<span class="ref">[{{ a.refs|join(", ") }}]</span>{% endif %}</p>
     </div>
     {% else %}
     <p>No se detectaron microorganismos aliados del catálogo.</p>
@@ -215,16 +221,16 @@
     <div class="plan">
       <div>
         <small>1 · Primero</small><h3>Prácticas en la finca</h3>
-        <ul>{% for t in culturales %}<li>{{ t }}</li>{% else %}<li>Mantenga las buenas prácticas actuales.</li>{% endfor %}</ul>
+        <ul>{% for t in culturales %}<li><b><i>{{ t.genero }}</i>:</b> {{ t.texto }}{% if t.refs %}<span class="ref">[{{ t.refs|join(", ") }}]</span>{% endif %}{% if t.nota %}<span class="nota-fuente">{{ t.nota }}</span>{% endif %}</li>{% else %}<li>Mantenga las buenas prácticas actuales.</li>{% endfor %}</ul>
       </div>
       <div>
         <small>2 · Después</small><h3>Control biológico</h3>
-        <ul>{% for t in biologicos %}<li>{{ t }}</li>{% else %}<li>No se requiere por ahora.</li>{% endfor %}</ul>
+        <ul>{% for t in biologicos %}<li>{% if t.genero %}<b><i>{{ t.genero }}</i>:</b> {% endif %}{{ t.texto }}{% if t.refs %}<span class="ref">[{{ t.refs|join(", ") }}]</span>{% endif %}</li>{% else %}<li>No se requiere por ahora.</li>{% endfor %}</ul>
       </div>
       <div class="quimico">
         <small>3 · Último recurso</small><h3>Control químico</h3>
-        <ul><li>Consulte a su asistente técnico antes de aplicar cualquier producto.</li>
-            <li>Use solo productos registrados ante la autoridad agrícola de su país.</li></ul>
+        <ul><li>Priorice los métodos físicos y biológicos; consulte a un ingeniero agrónomo antes de aplicar cualquier producto.</li>
+            <li>Use solo insumos con registro vigente ante la autoridad agrícola (en Colombia, el ICA) y respete los períodos de carencia. Muchos productos citados en los manuales no están registrados para el maracuyá.{% if refs_quimico %}<span class="ref">[{{ refs_quimico|join(", ") }}]</span>{% endif %}</li></ul>
       </div>
     </div>
 
@@ -257,6 +263,15 @@
       {% endfor %}
     </table>
 
+    {% if fuentes_citadas %}
+    <h2>Fuentes de las recomendaciones</h2>
+    <p style="font-size:13px; margin:0 0 10px">Las recomendaciones de manejo de este informe se tomaron de manuales técnicos del ICA y de Corpoica (hoy Agrosavia) y de la normativa colombiana de Buenas Prácticas Agrícolas. Los números entre corchetes remiten a esta lista.</p>
+    <ol class="fuentes">
+      {% for f in fuentes_citadas %}<li>[{{ f.numero }}] {{ f.referencia }} {% if f.url %}<a href="{{ f.url }}">{{ f.url }}</a>{% endif %}</li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+
     <h2>Alcance y limitaciones</h2>
     <ul style="font-size:13px; padding-left:18px; margin:0">
       <li>La identificación es a nivel de género: no distingue especies ni cepas que causan enfermedad de las que no.</li>
@@ -266,7 +281,7 @@
       <li>Los umbrales del semáforo son iniciales y deben ajustarse con más muestras y asesoría agronómica.</li>
     </ul>
 
-    <div class="pie">Generado por <b>{{ marca.MARCA }} · {{ marca.NOMBRE }}</b> · {{ marca.CREDITOS }}. Las recomendaciones son generales y deben validarse con un asistente técnico.</div>
+    <div class="pie">Generado por <b>{{ marca.MARCA }} · {{ marca.NOMBRE }}</b> · {{ marca.CREDITOS }}. Las recomendaciones provienen de las fuentes citadas y deben adaptarse a cada finca con un ingeniero agrónomo.</div>
   </div>
 </div>
 </body>

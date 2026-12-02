@@ -28,6 +28,39 @@ def cargar_fichas(ruta_fichas):
     return pd.read_csv(ruta_fichas, encoding="utf-8").fillna("")
 
 
+def cargar_fuentes(ruta_fuentes):
+    """Lee los manuales y normas de donde salen las recomendaciones."""
+    try:
+        return pd.read_csv(ruta_fuentes, encoding="utf-8").fillna("").set_index("id")
+    except FileNotFoundError:
+        return pd.DataFrame(columns=["cita", "referencia", "url"])
+
+
+class Citas:
+    """Numera las fuentes en el orden en que aparecen en el informe: [1], [2], ..."""
+
+    def __init__(self, fuentes):
+        self.fuentes = fuentes
+        self.orden = []
+
+    def numeros(self, ids):
+        """Recibe 'ICA_MAR;LOZANO' y devuelve [1, 2], registrando las fuentes nuevas."""
+        resultado = []
+        for fuente in [i.strip() for i in str(ids).split(";") if i.strip()]:
+            if fuente not in self.fuentes.index:
+                continue
+            if fuente not in self.orden:
+                self.orden.append(fuente)
+            resultado.append(self.orden.index(fuente) + 1)
+        return sorted(resultado)
+
+    def lista(self):
+        """Fuentes citadas, numeradas, para la sección final del informe."""
+        return [{"numero": n, "referencia": self.fuentes.at[f, "referencia"],
+                 "url": self.fuentes.at[f, "url"]}
+                for n, f in enumerate(self.orden, start=1)]
+
+
 def cargar_cuarentena(ruta_db):
     """Devuelve {género: organizaciones que regulan especies de ese género}."""
     try:
@@ -62,7 +95,7 @@ def calcular_semaforo(tabla):
             "amenazas": round(amenazas, 1), "aliados": round(aliados, 1)}
 
 
-def sin_repetir(textos):
+def sin_repetir(textos):  # se conserva por compatibilidad
     """Quita textos vacíos y repetidos, conservando el orden."""
     vistos = []
     for t in textos:
@@ -74,7 +107,8 @@ def sin_repetir(textos):
 def generar_reporte(resultados, datos, resumen=None,
                     ruta_db="resultados/maracuya.db",
                     ruta_fichas="referencias/fichas_generos.csv",
-                    carpeta_plantillas="templates"):
+                    carpeta_plantillas="templates",
+                    ruta_fuentes="referencias/fuentes_recomendaciones.csv"):
     """
     resultados: tabla de analisis.py (muestra, marcador, genero, n_lecturas,
                 abundancia_relativa, origen, incluye_cuarentenarios)
@@ -90,6 +124,9 @@ def generar_reporte(resultados, datos, resumen=None,
     tabla = detectados.merge(fichas, on="genero", how="left")
     tabla["tipo"] = tabla["tipo"].fillna("neutro")
     tabla = tabla.fillna("").sort_values("abundancia_relativa", ascending=False)
+    if "fuentes" not in tabla.columns:            # fichas antiguas, sin fuentes
+        tabla["fuentes"] = ""
+        tabla["nota_fuente"] = ""
     tabla["regulado_en"] = tabla["genero"].map(cuarentena).fillna("")
 
     semaforo = calcular_semaforo(tabla)
@@ -106,13 +143,25 @@ def generar_reporte(resultados, datos, resumen=None,
                "tipo": NOMBRES_TIPO.get(f["tipo"], "Neutro")}
               for f in tabla.head(12).to_dict("records")]
 
-    # Plan de manejo: primero lo cultural, luego lo biológico, lo químico al final
-    culturales = sin_repetir(a["manejo_cultural"] for a in amenazas + inocuidad)
-    biologicos = sin_repetir(a["manejo_biologico"] for a in amenazas)
+    # Cada género del informe recibe los números de sus fuentes, en orden de aparición
+    citas = Citas(cargar_fuentes(ruta_fuentes))
+    for grupo in (amenazas, inocuidad, aliados, mixtos):
+        for fila in grupo:
+            fila["refs"] = citas.numeros(fila["fuentes"])
+
+    # Plan de manejo: primero lo cultural, luego lo biológico, lo químico al final.
+    # Cada recomendación conserva el género del que viene y sus fuentes.
+    culturales = [{"genero": a["genero"], "texto": a["manejo_cultural"], "refs": a["refs"],
+                   "nota": a["nota_fuente"]}
+                  for a in amenazas + inocuidad if a["manejo_cultural"]]
+    biologicos = [{"genero": a["genero"], "texto": a["manejo_biologico"], "refs": a["refs"],
+                   "nota": a["nota_fuente"]}
+                  for a in amenazas if a["manejo_biologico"]]
     if aliados:
-        biologicos.append("Proteja a los aliados presentes: " +
-                          ", ".join(a["genero"] for a in aliados) +
-                          ". Evite fungicidas y bactericidas innecesarios.")
+        biologicos.append({"genero": "", "texto": "Proteja a los aliados presentes (" +
+                           ", ".join(a["genero"] for a in aliados) +
+                           "): evite fungicidas y bactericidas innecesarios.", "refs": [], "nota": ""})
+    refs_quimico = citas.numeros("ICA_MAR;ICA_GRA")
 
     principal = amenazas[0] if amenazas else None
     total_analizadas = int(resultados["n_lecturas"].sum())
@@ -129,6 +178,7 @@ def generar_reporte(resultados, datos, resumen=None,
         inocuidad=inocuidad, mixtos=mixtos, barras=barras,
         otros_pct=round(otros["abundancia_relativa"].sum(), 1),
         n_generos=len(tabla), culturales=culturales, biologicos=biologicos,
+        refs_quimico=refs_quimico, fuentes_citadas=citas.lista(),
         principal=principal, resumen=resumen or {},
         total_analizadas=total_analizadas,
         tabla_completa=resultados.fillna({"origen": ""}).to_dict("records"),
