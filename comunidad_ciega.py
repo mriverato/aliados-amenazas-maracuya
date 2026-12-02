@@ -46,13 +46,17 @@ CONFIG = {
         "nombre": "COLITS",
         "grupo": "(Fungi[Organism] OR Oomycota[Organism])",
         "gen": '("internal transcribed spacer"[All Fields] OR ITS1[All Fields] OR ITS2[All Fields])',
+        "longitud": "250:3000[SLEN]",                      # excluye genomas y contigs
+        "palabras": ["internal transcribed spacer", "its1", "its2", "5.8s"],
         "cebador_f": "CTTGGTCATTTAGAGGAAGTAA",            # ITS1F
         "cebador_r": "GCATCGATGAAGAACGCAGC",              # complemento inverso de ITS2
     },
     "16S": {
         "nombre": "COL16S",
         "grupo": "Bacteria[Organism]",
-        "gen": "16S[All Fields]",
+        "gen": '("16S ribosomal RNA"[All Fields] OR "16S rRNA"[All Fields])',
+        "longitud": "250:2000[SLEN]",                      # excluye genomas y contigs
+        "palabras": ["16s ribosomal rna", "16s rrna", "16s rdna"],
         "cebador_f": "CCTACGGG[ACGT]GGC[AT]GCAG",         # 341F (V3-V4)
         "cebador_r": None,
     },
@@ -98,22 +102,72 @@ def es_colombiana_de_pasiflora(datos):
     return planta and "colombia" in datos["pais"].lower()
 
 
+def es_del_marcador(registro, marcador):
+    """
+    Comprueba que el registro SEA del marcador y no solo lo mencione.
+    Sin esto, la búsqueda trae genomas u otros genes cuya anotación dice "16S"
+    en alguna parte, y las lecturas simuladas no serían de 16S.
+    """
+    texto = registro.description.lower()
+    productos = " ".join(" ".join(f.qualifiers.get("product", []) + f.qualifiers.get("note", []))
+                         for f in registro.features if f.type in ("rRNA", "misc_RNA", "gene")).lower()
+    return any(p in texto or p in productos for p in CONFIG[marcador]["palabras"])
+
+
+def region_16s(registro):
+    """Si el registro anota el gen 16S, recorta solo ese gen."""
+    for f in registro.features:
+        if f.type == "rRNA" and "16s" in " ".join(f.qualifiers.get("product", [])).lower():
+            return str(f.extract(registro.seq)).upper()
+    return str(registro.seq).upper()
+
+
 def buscar_secuencias(marcador):
     c = CONFIG[marcador]
-    consulta = f"{PASIFLORAS} AND Colombia[All Fields] AND {c['grupo']} AND {c['gen']}"
+    consulta = (f"{PASIFLORAS} AND Colombia[All Fields] AND {c['grupo']} AND {c['gen']} "
+                f"AND {c['longitud']}")
     registros = descargar_genbank(buscar_ids(consulta))
-    tabla = []
+    tabla, descartados = [], 0
     for r in registros:
         datos = metadatos(r)
         if len(r.seq) < 250 or not datos["organismo"]:
+            continue
+        if not es_del_marcador(r, marcador):
+            descartados += 1
             continue
         # verificado = el hospedero y el país están escritos en los metadatos del registro;
         # si no, el registro solo coincidió con la búsqueda (Passiflora y Colombia en su texto)
         datos["verificado"] = es_colombiana_de_pasiflora(datos)
         datos["genero"] = datos["organismo"].split()[0]
-        datos["secuencia"] = str(r.seq).upper()
+        datos["secuencia"] = region_16s(r) if marcador == "16S" else str(r.seq).upper()
         tabla.append(datos)
+    print(f"{marcador}: {len(tabla)} registros del marcador ({descartados} descartados por no serlo).")
     return pd.DataFrame(tabla)
+
+
+def confirmar_con_blast(candidatas, marcador, base="referencias/blastdb/maracuya_ref"):
+    """
+    Segundo control: cada fragmento debe parecerse (≥ 80 %) a alguna secuencia del
+    mismo marcador en la base de BioPa. Un umbral tan bajo no favorece a los géneros
+    del catálogo: solo confirma que el fragmento es ITS o 16S y no otro ADN.
+    """
+    import subprocess
+    import tempfile
+    if not list(Path(base).parent.glob(Path(base).name + ".n*")):
+        print(f"{marcador}: no está la base de BLAST; se omite la confirmación.")
+        return candidatas
+    with tempfile.TemporaryDirectory() as carpeta:
+        consulta, salida = Path(carpeta) / "q.fasta", Path(carpeta) / "r.tsv"
+        consulta.write_text("".join(f">{i}\n{f}\n" for i, f in candidatas["fragmento"].items()),
+                            encoding="utf-8")
+        subprocess.run(["blastn", "-query", str(consulta), "-db", base, "-max_target_seqs", "5",
+                        "-outfmt", "6 qseqid sseqid pident qcovs", "-out", str(salida)], check=True)
+        aciertos = pd.read_csv(salida, sep="\t", names=["i", "ref", "identidad", "cobertura"])
+    aciertos = aciertos[(aciertos["ref"].str.split("|").str[1] == marcador)
+                        & (aciertos["identidad"] >= 80) & (aciertos["cobertura"] >= 70)]
+    validas = candidatas.loc[candidatas.index.isin(aciertos["i"].unique())]
+    print(f"{marcador}: {len(validas)} de {len(candidatas)} fragmentos confirmados como {marcador}.")
+    return validas
 
 
 # ---------------------------------------------------------------------------
@@ -157,6 +211,10 @@ def generar(marcador, semilla, n_taxones):
         return None
     candidatas["fragmento"] = [amplicon(s, marcador) for s in candidatas["secuencia"]]
     candidatas = candidatas[candidatas["fragmento"].str.len() >= 150]
+    candidatas = confirmar_con_blast(candidatas, marcador)
+    if candidatas.empty:
+        print(f"{marcador}: ninguna secuencia pasó los controles; no se generó la muestra.")
+        return None
 
     # Primero, solo registros con hospedero y país verificados; si son muy pocos,
     # se usan también los que solo coincidieron con la búsqueda, y se avisa.
@@ -272,18 +330,21 @@ def main():
     parser.add_argument("--semilla", type=int, default=None,
                         help="Opcional. Si no se da, se elige al azar y nadie la conoce.")
     parser.add_argument("--taxones", type=int, default=8, help="Microorganismos por comunidad")
+    parser.add_argument("--marcador", choices=["ITS", "16S", "ambos"], default="ambos",
+                        help="Generar o evaluar solo uno de los dos marcadores")
     args = parser.parse_args()
+    marcadores = ["ITS", "16S"] if args.marcador == "ambos" else [args.marcador]
 
     if args.accion == "generar":
         if not args.correo:
             parser.error("Para generar se necesita --correo")
         Entrez.email = args.correo
         semilla = args.semilla if args.semilla is not None else random.SystemRandom().randint(1, 10**6)
-        for marcador in ["ITS", "16S"]:
+        for marcador in marcadores:
             generar(marcador, semilla, args.taxones)
         print("\nNo abra la carpeta clave_secreta hasta terminar el análisis.")
     else:
-        for marcador in ["ITS", "16S"]:
+        for marcador in marcadores:
             evaluar(marcador)
 
 
