@@ -16,6 +16,10 @@ html, body, .stApp, [class*="css"], .stMarkdown, button, input, textarea, select
 .block-container {{ padding-top: 1.6rem; padding-bottom: 3rem; max-width: 1240px; }}
 header[data-testid="stHeader"] {{ background: transparent; }}
 [data-testid="stToolbar"] {{ visibility: hidden; }}
+[data-testid="stExpandSidebarButton"],
+[data-testid="stSidebarCollapsedControl"] {{ visibility: visible !important; }}
+[data-testid="stExpandSidebarButton"] {{ background: {C['bosque']}; border-radius: 8px; }}
+[data-testid="stExpandSidebarButton"] svg {{ color: #FFFFFF; fill: #FFFFFF; }}
 code, .mono {{ font-family: 'IBM Plex Mono', monospace; }}
 
 /* ---------- Barra lateral ---------- */
