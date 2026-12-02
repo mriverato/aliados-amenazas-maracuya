@@ -472,9 +472,9 @@ elif pagina == "Hospedante":
         if not r["aciertos"].empty:
             with st.container(border=True):
                 html(estilo.tarjeta("Mejores coincidencias en BLAST", "Hasta cinco especies por marcador."))
-                vista = r["aciertos"][["marcador", "especie", "identidad", "cobertura", "evalue"]].rename(
+                vista = r["aciertos"][["marcador", "especie", "identidad", "longitud", "cobertura", "evalue"]].rename(
                     columns={"marcador": "Marcador", "especie": "Especie", "identidad": "Identidad (%)",
-                             "cobertura": "Cobertura (%)", "evalue": "E-value"})
+                             "longitud": "pb alineadas", "cobertura": "Cobertura (%)", "evalue": "E-value"})
                 st.dataframe(vista, hide_index=True, use_container_width=True)
                 st.download_button("Descargar coincidencias (CSV)",
                                    vista.to_csv(index=False).encode("utf-8"),

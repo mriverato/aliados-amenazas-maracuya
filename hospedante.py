@@ -29,6 +29,7 @@ IDENTIDAD_ESPECIE = 99.0       # %
 IDENTIDAD_GENERO = 97.0        # %
 COBERTURA_MINIMA = 90.0        # % de la secuencia alineada
 EMPATE = 0.5                   # especies a menos de 0,5 % del mejor acierto = empate
+LONGITUD_MINIMA = 300          # pb alineadas, para no decidir con un pedacito
 
 # Qué variedades del formulario corresponden a cada especie
 ESPECIE_DE_VARIEDAD = {
@@ -40,7 +41,8 @@ ESPECIE_DE_VARIEDAD = {
     "Badea": "Passiflora quadrangularis",
 }
 
-COLUMNAS = ["consulta", "referencia", "identidad", "longitud", "evalue", "bitscore", "cobertura"]
+COLUMNAS = ["consulta", "referencia", "identidad", "longitud", "evalue", "bitscore",
+            "largo_consulta", "largo_referencia"]
 
 
 def leer_secuencia(contenido, nombre_archivo):
@@ -67,18 +69,27 @@ def blast_hospedante(secuencia, marcador, carpeta, base=BASE_HOSPEDANTE):
     consulta.write_text(f">{marcador}\n{secuencia}\n", encoding="utf-8")
     salida = carpeta / f"hospedante_{marcador}.tsv"
     subprocess.run(["blastn", "-query", str(consulta), "-db", base,
-                    "-outfmt", "6 qseqid sseqid pident length evalue bitscore qcovs",
-                    "-max_target_seqs", "50", "-out", str(salida)], check=True)
+                    "-outfmt", "6 qseqid sseqid pident length evalue bitscore qlen slen",
+                    "-max_target_seqs", "500", "-out", str(salida)], check=True)
     if salida.stat().st_size == 0:
-        return pd.DataFrame(columns=COLUMNAS + ["marcador_ref", "especie", "genero"])
+        return pd.DataFrame(columns=COLUMNAS + ["cobertura", "marcador_ref", "especie", "genero"])
     tabla = pd.read_csv(salida, sep="\t", names=COLUMNAS)
+    # Cobertura sobre la secuencia MÁS CORTA de las dos. En GenBank muchas referencias
+    # son parciales (solo la región del código de barras); si la cobertura se midiera
+    # sobre la consulta, un gen completo nunca "cubriría" a una referencia parcial
+    # aunque fueran idénticas, y ganaría otra especie solo por tener el gen completo.
+    tabla["cobertura"] = (100 * tabla["longitud"]
+                          / tabla[["largo_consulta", "largo_referencia"]].min(axis=1)).clip(upper=100).round(1)
+    tabla = tabla[tabla["longitud"] >= LONGITUD_MINIMA]
     partes = tabla["referencia"].str.split("|", expand=True)
     tabla["marcador_ref"] = partes[1]
     tabla["especie"] = partes[2].str.replace("_", " ")
     tabla["genero"] = tabla["especie"].str.split().str[0]
     tabla = tabla[tabla["marcador_ref"] == marcador]
-    # Una fila por especie: la del mayor puntaje
-    return (tabla.sort_values("bitscore", ascending=False)
+    # Una fila por especie: la de mayor IDENTIDAD (y, si empatan, la más larga).
+    # Ordenar por puntaje (bitscore) favorecería a las referencias más largas,
+    # no a las más parecidas.
+    return (tabla.sort_values(["identidad", "longitud"], ascending=False)
                  .drop_duplicates("especie").reset_index(drop=True))
 
 
