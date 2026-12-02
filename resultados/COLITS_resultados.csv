@@ -1,3 +1,3 @@
 muestra,marcador,genero,n_lecturas,abundancia_relativa,origen,incluye_cuarentenarios
-COLITS,ITS,Colletotrichum,1977,98.85,"Patógeno de pasifloras, Transferencia horizontal de genes",True
-COLITS,ITS,Otros (fuera del catálogo),23,1.15,,False
+COLITS,ITS,Colletotrichum,1252,62.6,"Patógeno de pasifloras, Transferencia horizontal de genes",True
+COLITS,ITS,Otros (fuera del catálogo),748,37.4,,False
