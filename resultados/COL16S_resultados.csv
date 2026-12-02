@@ -1,0 +1,2 @@
+muestra,marcador,genero,n_lecturas,abundancia_relativa,origen,incluye_cuarentenarios
+COL16S,16S,Otros (fuera del catálogo),2000,100.0,,False

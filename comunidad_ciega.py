@@ -247,7 +247,7 @@ def generar(marcador, semilla, n_taxones):
     CARPETA_CLAVE.mkdir(exist_ok=True)
     clave = elegidas[["accesion", "organismo", "genero", "hospedero", "pais", "verificado", "proporcion"]]
     clave = clave.assign(criterio=criterio)
-    clave.to_csv(CARPETA_CLAVE / f"clave_{nombre}.csv", index=False, encoding="utf-8")
+    clave.to_csv(CARPETA_CLAVE / f"clave_{nombre}.csv", index=False, encoding="utf-8-sig")
     print(f"{marcador}: {ruta} generada con {len(elegidas)} microorganismos "
           f"(de {len(por_especie)} especies disponibles; criterio: {criterio}). "
           f"La clave quedó en {CARPETA_CLAVE}/.")
@@ -264,9 +264,11 @@ def evaluar(marcador, carpeta_resultados=Path("resultados")):
     if not ruta_clave.exists() or not ruta_resultado.exists():
         print(f"{marcador}: falta {ruta_clave if not ruta_clave.exists() else ruta_resultado}.")
         return None
-    clave = pd.read_csv(ruta_clave)
+    clave = pd.read_csv(ruta_clave, encoding="utf-8-sig")
     resultado = pd.read_csv(ruta_resultado)
-    resultado = resultado[~resultado["genero"].str.startswith(("Otros", "Sin clasificar"))]
+    es_otros = resultado["genero"].str.startswith(("Otros", "Sin clasificar"))
+    otros_biopa = resultado.loc[es_otros, "abundancia_relativa"].sum()
+    resultado = resultado[~es_otros]
 
     esperado = clave.groupby("genero")["proporcion"].sum().mul(100).rename("esperado_%")
     observado = resultado.set_index("genero")["abundancia_relativa"].rename("BioPa_%")
@@ -286,8 +288,10 @@ def evaluar(marcador, carpeta_resultados=Path("resultados")):
 
     tabla["resultado"] = tabla.apply(veredicto, axis=1)
     tabla = tabla.sort_values("esperado_%", ascending=False)
-    tabla.to_csv(carpeta_resultados / f"evaluacion_{nombre}.csv", encoding="utf-8")
-    graficar_evaluacion(tabla, marcador, carpeta_resultados / f"evaluacion_{nombre}.png")
+    tabla.to_csv(carpeta_resultados / f"evaluacion_{nombre}.csv", encoding="utf-8-sig")
+    otros_esperado = tabla.loc[~tabla["en_catalogo"], "esperado_%"].sum()
+    graficar_evaluacion(tabla, marcador, carpeta_resultados / f"evaluacion_{nombre}.png",
+                        otros_esperado, otros_biopa)
 
     del_catalogo = tabla[tabla["en_catalogo"]]
     detectados = (del_catalogo["resultado"] == "Detectado").sum()
@@ -296,28 +300,40 @@ def evaluar(marcador, carpeta_resultados=Path("resultados")):
     print(tabla.to_string())
     print(f"Géneros del catálogo detectados: {detectados} de {len(del_catalogo) - falsos}")
     print(f"Falsos positivos: {falsos}")
+    print(f"Fuera del catálogo: {otros_esperado:.1f} % esperado; BioPa lo dejó en «Otros»: {otros_biopa:.1f} %")
     return tabla
 
 
-def graficar_evaluacion(tabla, marcador, ruta):
-    """Barras lado a lado: proporción real (clave) frente a lo que encontró BioPa."""
+def graficar_evaluacion(tabla, marcador, ruta, otros_esperado=0.0, otros_biopa=0.0):
+    """
+    Barras lado a lado: proporción real (clave) frente a lo que encontró BioPa.
+    Los géneros del catálogo van uno por uno; los que no están en el catálogo se
+    agrupan en una barra, que se compara con lo que BioPa dejó en «Otros».
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    datos = tabla[tabla["en_catalogo"]].sort_values("esperado_%")
+    datos = tabla[tabla["en_catalogo"]].sort_values("esperado_%")[["esperado_%", "BioPa_%"]]
+    if otros_esperado > 0 or otros_biopa > 0:
+        fila = pd.DataFrame({"esperado_%": [otros_esperado], "BioPa_%": [otros_biopa]},
+                            index=["Fuera del catálogo («Otros»)"])
+        datos = pd.concat([fila, datos])
     posiciones = range(len(datos))
-    figura, eje = plt.subplots(figsize=(8, 0.5 * len(datos) + 1.5))
+    figura, eje = plt.subplots(figsize=(8, 0.5 * len(datos) + 2.2))
     eje.barh([p + 0.2 for p in posiciones], datos["esperado_%"], height=0.4,
              color="#A9BDA4", label="Proporción real (clave)")
     eje.barh([p - 0.2 for p in posiciones], datos["BioPa_%"], height=0.4,
              color="#183D32", label="Detectado por BioPa")
     eje.set_yticks(list(posiciones))
-    eje.set_yticklabels(datos.index, fontstyle="italic")
+    eje.set_yticklabels(datos.index)
+    for etiqueta in eje.get_yticklabels():
+        if not etiqueta.get_text().startswith("Fuera"):
+            etiqueta.set_fontstyle("italic")
     eje.set_xlabel("% de las lecturas")
     eje.set_title(f"Comunidad simulada {marcador}: clave frente a BioPa", loc="left")
     eje.spines[["top", "right"]].set_visible(False)
-    eje.legend(frameon=False, loc="lower right")
+    eje.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.35), ncol=2)
     figura.tight_layout()
     figura.savefig(ruta, dpi=200)
     plt.close(figura)
