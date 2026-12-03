@@ -247,6 +247,7 @@
       <div>
         <b>Lecturas</b><br>
         {% if resumen %}Totales: {{ resumen.lecturas_totales }} · Tras la limpieza: {{ resumen.lecturas_limpias }}<br>{% endif %}
+        {% if resumen and resumen.formato == "fasta" %}Archivo FASTA: sin calidad por base, solo se filtró por longitud<br>{% endif %}
         Analizadas con BLAST: {{ total_analizadas }}<br>
         Marcador: {{ marcador }} · Fecha de muestreo: {{ datos.fecha }}
       </div>

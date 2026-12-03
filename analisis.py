@@ -20,18 +20,33 @@ def abrir(ruta):
     return open(ruta, encoding="utf-8")
 
 
-def limpiar_lecturas(ruta_fastq, calidad_minima, longitud_minima):
+EXTENSIONES_FASTA = (".fasta", ".fa", ".fna", ".fas")
+
+
+def formato_de(ruta):
+    """'fasta' o 'fastq' según la extensión del archivo (con o sin .gz)."""
+    nombre = str(ruta).lower().removesuffix(".gz")
+    return "fasta" if nombre.endswith(EXTENSIONES_FASTA) else "fastq"
+
+
+def limpiar_lecturas(ruta_lecturas, calidad_minima, longitud_minima):
     """Devuelve las lecturas que cumplen la calidad y la longitud mínimas,
-    junto con un resumen de cuántas había y cuántas quedaron."""
+    junto con un resumen de cuántas había y cuántas quedaron.
+    Un FASTA no trae la calidad de cada base: en ese caso solo se filtra por
+    longitud, y el resumen lo indica."""
+    formato = formato_de(ruta_lecturas)
     buenas = []
     total = 0
-    with abrir(ruta_fastq) as archivo:
-        for registro in SeqIO.parse(archivo, "fastq"):
+    with abrir(ruta_lecturas) as archivo:
+        for registro in SeqIO.parse(archivo, formato):
             total += 1
-            calidad = mean(registro.letter_annotations["phred_quality"])
-            if len(registro.seq) >= longitud_minima and calidad >= calidad_minima:
-                buenas.append(registro)
-    resumen = {"lecturas_totales": total, "lecturas_limpias": len(buenas)}
+            if len(registro.seq) < longitud_minima:
+                continue
+            if formato == "fastq" and mean(registro.letter_annotations["phred_quality"]) < calidad_minima:
+                continue
+            buenas.append(registro)
+    resumen = {"lecturas_totales": total, "lecturas_limpias": len(buenas), "formato": formato,
+               "filtro_calidad": formato == "fastq"}
     return buenas, resumen
 
 
@@ -96,8 +111,8 @@ def agregar_informacion_catalogo(conteo, ruta_db="resultados/maracuya.db"):
 
 
 def analizar_muestra(ruta_fastq, marcador, nombre=None):
-    """Función principal: de un FASTQ a la tabla de resultados."""
-    nombre = nombre or Path(ruta_fastq).name.split("_")[0]
+    """Función principal: de un FASTQ (o FASTA) a la tabla de resultados."""
+    nombre = nombre or Path(ruta_fastq).name.split("_")[0].split(".")[0]
     config.CARPETA_TRABAJO.mkdir(parents=True, exist_ok=True)
 
     lecturas, resumen = limpiar_lecturas(ruta_fastq, config.CALIDAD_MINIMA,
@@ -115,7 +130,7 @@ def analizar_muestra(ruta_fastq, marcador, nombre=None):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Analiza muestras de maracuyá.")
-    parser.add_argument("archivos", nargs="+", help="Archivos FASTQ (R1)")
+    parser.add_argument("archivos", nargs="+", help="Archivos FASTQ (R1) o FASTA, con o sin .gz")
     parser.add_argument("--marcador", default="ITS", choices=["ITS", "16S"])
     argumentos = parser.parse_args()
 

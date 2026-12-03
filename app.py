@@ -242,9 +242,11 @@ elif pagina == "Análisis de muestras":
     izquierda, derecha = st.columns([1.5, 1])
     with izquierda.container(border=True):
         html(estilo.tarjeta("1 · Archivo de secuencias",
-                            "FASTQ (R1), sin comprimir o comprimido (.gz). Se usa la calidad de cada base "
-                            "para depurar las lecturas."))
-        archivo = st.file_uploader("Archivo FASTQ", type=["fastq", "fq", "gz"], label_visibility="collapsed")
+                            "FASTQ (R1) o FASTA, sin comprimir o comprimido (.gz). En FASTQ se usa la "
+                            "calidad de cada base para depurar las lecturas; un FASTA no la trae, así que "
+                            "solo se filtra por longitud."))
+        archivo = st.file_uploader("Archivo de secuencias", type=["fastq", "fq", "fasta", "fa", "fna", "fas", "gz"],
+                                   label_visibility="collapsed")
     with derecha.container(border=True):
         html(estilo.tarjeta("2 · Marcador", "Cada archivo contiene un solo marcador."))
         marcador = elegir_marcador("marcador")
@@ -267,7 +269,8 @@ elif pagina == "Análisis de muestras":
 
         nombre = nombre_seguro(nombre)
         CARPETA_SUBIDAS.mkdir(parents=True, exist_ok=True)
-        extension = ".fastq.gz" if archivo.name.endswith(".gz") else ".fastq"
+        from analisis import formato_de
+        extension = "." + formato_de(archivo.name) + (".gz" if archivo.name.lower().endswith(".gz") else "")
         ruta = CARPETA_SUBIDAS / f"{nombre}{extension}"
         ruta.write_bytes(archivo.getbuffer())
 
